@@ -15,29 +15,44 @@ ID : [a-zA-Z]+ ;
 WS : [ \t\n\r\f]+ -> skip ;
 
 program
-    : classDecl EOF
+    : (importDecl*) classDecl EOF
     ;
 
+importDecl
+    : 'import' name=ID ( '.' name=ID )* ';'
+    ;
 
 classDecl
-    : CLASS name=ID
+    : CLASS name=ID ( 'extends' name=ID )?
         '{'
-        methodDecl*
+        ( varDecl)*
+        (methodDecl)*
         '}'
     ;
+
 
 varDecl
     : type name=ID ';'
     ;
 
 type
-    : name= INT ;
+    : name= INT
+    | name= INT '[' ']'
+    | name= INT '...'
+    | 'boolean'
+    | name= ID ;
 
-methodDecl locals[boolean isPublic=false]
-    : (PUBLIC {$isPublic=true;})?
-        type name=ID
-        '(' param ')'
-        '{' varDecl* stmt* '}'
+
+methodDecl locals[boolean isPublic=false, boolean isStatic=false]
+    : (name=PUBLIC {$isPublic=true;})? ('static' {$isStatic=true;})?
+        (type name=ID
+        '(' paramList? ')'
+        '{' varDecl* stmt* name=RETURN expr ';' '}'
+        | 'void' 'main' '(' 'String' '[' ']' ID ')'
+        '{' varDecl* stmt* '}')
+    ;
+paramList
+    : param (',' param)*
     ;
 
 param
@@ -46,13 +61,34 @@ param
 
 stmt
     : expr '=' expr ';' #AssignStmt //
-    | RETURN expr ';' #ReturnStmt
+    | name= RETURN expr ';' #ReturnStmt
+    | 'if' '(' expr ')' stmt ('else' stmt)? #IfStmt //
+    | 'while' '(' expr ')' stmt #WhileStmt //
+    | '{' ( stmt )* '}' #BlockStmt //
+    | expr ';' #ExprStmt //
+    | name=ID '=' expr ';' #VarDeclStmt //
+    | name=ID '[' expr ']' '=' expr ';' #ArrayAssignStmt //
     ;
 
 expr
-    : expr op= '*' expr #BinaryExpr //
-    | expr op= '+' expr #BinaryExpr //
-    | value=INTEGER #IntegerLiteral //
-    | name=ID #VarRefExpr //
+    : op= '|' expr
+    | expr op= ('*' | '/') expr
+    | expr op= ('+' | '-') expr
+    | expr op= ('<' | '<=' | '>' | '>=') expr
+    | expr op= '&&' expr
+    | expr '[' expr ']'
+    | expr '.' 'length'
+    | expr '.' name=ID '(' (expr (',' expr)*)? ')'
+    | 'new' 'int' '[' expr ']'
+    | 'new' name=ID '(' ')'
+    | '!' expr
+    | '(' expr ')'
+    | '[' (expr (',' expr)*)?']'
+    | value= INTEGER
+    | 'true'
+    | 'false'
+    | ID
+    | 'this'
     ;
+
 
