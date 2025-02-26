@@ -9,8 +9,9 @@ INT : 'int' ;
 PUBLIC : 'public' ;
 RETURN : 'return' ;
 
-INTEGER : [0-9] ;
-ID : [a-zA-Z]+ ;
+INTEGER : '0' | [1-9][0-9]* ;
+
+ID : [a-zA-Z_$][a-zA-Z_0-9]* ;
 
 WS : [ \t\n\r\f]+ -> skip ;
 
@@ -35,22 +36,24 @@ varDecl
     : type name=ID ';'
     ;
 
-type
-    : name= INT
-    | name= INT '[' ']'
-    | name= INT '...'
-    | 'boolean'
-    | name= ID ;
-
-
 methodDecl locals[boolean isPublic=false, boolean isStatic=false]
     : (name=PUBLIC {$isPublic=true;})? ('static' {$isStatic=true;})?
         (type name=ID
         '(' paramList? ')'
         '{' varDecl* stmt* name=RETURN expr ';' '}'
-        | 'void' 'main' '(' 'String' '[' ']' ID ')'
+        | 'void' 'main' '(' 'String' '[' ']' name=ID ')'
         '{' varDecl* stmt* '}')
     ;
+
+type
+    : name= INT
+    | name= INT '[' ']'
+    | name= INT '...'
+    | 'boolean'
+    | name= ID
+    | 'String'
+    ;
+
 paramList
     : param (',' param)*
     ;
@@ -62,7 +65,7 @@ param
 stmt
     : expr '=' expr ';' #AssignStmt //
     | name= RETURN expr ';' #ReturnStmt
-    | 'if' '(' expr ')' stmt ('else' stmt)? #IfStmt //
+    | 'if' '(' expr ')' (stmt | '{' stmt* '}') ('else' (stmt | '{' stmt* '}'))? #IfStmt
     | 'while' '(' expr ')' stmt #WhileStmt //
     | '{' ( stmt )* '}' #BlockStmt //
     | expr ';' #ExprStmt //
@@ -87,7 +90,7 @@ expr
     | value= INTEGER
     | 'true'
     | 'false'
-    | ID
+    | name= ID
     | 'this'
     ;
 
