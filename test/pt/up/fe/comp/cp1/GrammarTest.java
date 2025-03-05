@@ -252,4 +252,36 @@ public class GrammarTest {
         TestUtils.parseVerbose("[10, 20, 30]", EXPRESSION);
     }
 
+    @Test
+    public void testImportedClassUsage() {
+        String code = "import M;\n" +
+                "class Test {\n" +
+                "    int foo(int param) {\n" +
+                "        M a;\n" +
+                "        a = M.foo();\n" +
+                "        a.bar(param);\n" +
+                "        return 0;\n" +
+                "    }\n" +
+                "}";
+        TestUtils.parseVerbose(code, "program");
+    }
+
+    @Test
+    public void testFactorialClass() {
+        String code = "import io;\n" +
+                "class Factorial {\n" +
+                "    public int computeFactorial(int num) {\n" +
+                "        int num_aux;\n" +
+                "        if (num < 1)\n" +
+                "            num_aux = 1;\n" +
+                "        else\n" +
+                "            num_aux = num * (this.computeFactorial(num - 1));\n" +
+                "        return num_aux;\n" +
+                "    }\n" +
+                "    public static void main(String[] args) {\n" +
+                "        io.println(new Factorial().computeFactorial(10));\n" +
+                "    }\n" +
+                "}";
+        TestUtils.parseVerbose(code, "program");
+    }
 }

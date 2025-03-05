@@ -51,16 +51,16 @@ methodDecl locals[boolean isPublic=false, boolean isStatic=false]
         (type name=ID
         '(' paramList? ')'
         '{' varDecl* stmt* name=RETURN expr ';' '}'
-        | 'void' 'main' '(' ID '[' ']' name=ID ')'
+        | 'void' 'main' '(' name=ID '[' ']' name=ID ')'
         '{' varDecl* stmt* '}')
     ;
 
-type
-    : name= INT
-    | name= INT '[' ']'
-    | name= INT '...'
-    | 'boolean'
-    | name= ID
+type locals[boolean isArray=false, boolean isVarargs=false]
+    : name=INT { $isArray=false; $isVarargs=false; }
+    | name=INT '[' ']' { $isArray=true; $isVarargs=false; }
+    | name=INT '...' { $isArray=true; $isVarargs=true; }
+    | 'boolean' { $isArray=false; $isVarargs=false; }
+    | name=ID { $isArray=false; $isVarargs=false; }
     ;
 
 paramList
@@ -72,35 +72,35 @@ param
     ;
 
 stmt
-    : expr '=' expr ';' #AssignStmt //
-    | name= RETURN expr ';' #ReturnStmt
-    | 'if' '(' expr ')' (stmt | '{' stmt* '}') ('else' (stmt | '{' stmt* '}'))? #IfStmt
-    | 'while' '(' expr ')' stmt #WhileStmt //
-    | '{' ( stmt )* '}' #BlockStmt //
-    | expr ';' #ExprStmt //
-    | name=ID '=' expr ';' #VarDeclStmt //
-    | name=ID '[' expr ']' '=' expr ';' #ArrayAssignStmt //
+    : expr '=' expr ';' #assign
+    | name=RETURN expr ';' #return
+    | 'if' '(' expr ')' (stmt | '{' stmt* '}') ('else' (stmt | '{' stmt* '}'))? #if
+    | 'while' '(' expr ')' stmt #while
+    | '{' ( stmt )* '}' #block
+    | expr ';' #exprStmt
+    | name=ID '=' expr ';' #varDecls
+    | name=ID '[' expr ']' '=' expr ';' #arrayAssign
     ;
 
 expr
-    : op= '|' expr
-    | expr op= ('*' | '/') expr
-    | expr op= ('+' | '-') expr
-    | expr op= ('<' | '<=' | '>' | '>=') expr
-    | expr op= '&&' expr
-    | expr '[' expr ']'
-    | expr '.' 'length'
-    | expr '.' name=ID '(' (expr (',' expr)*)? ')'
-    | 'new' 'int' '[' expr ']'
-    | 'new' name=ID '(' ')'
-    | '!' expr
-    | '(' expr ')'
-    | '[' (expr (',' expr)*)?']'
-    | value= INTEGER
-    | 'true'
-    | 'false'
-    | name= ID
-    | 'this'
+    : expr '|' expr                                      #or
+    | expr ('*' | '/') expr                              #binaryOp
+    | expr ('+' | '-') expr                              #binaryOp
+    | expr ('<' | '<=' | '>' | '>=') expr                #binaryOp
+    | expr '&&' expr                                     #binaryOp
+    | expr '[' expr ']'                                  #arrayAccess
+    | expr '.' 'length'                                  #length
+    | expr '.' name=ID '(' (expr (',' expr)*)? ')'       #methodCall
+    | 'new' 'int' '[' expr ']'                           #newIntArray
+    | 'new' name=ID '(' ')'                              #newObject
+    | '!' expr                                           #not
+    | '(' expr ')'                                       #paren
+    | '[' (expr (',' expr)*)? ']'                        #array
+    | value=INTEGER                                      #integer
+    | 'true'                                             #true
+    | 'false'                                            #false
+    | name=ID                                            #var
+    | 'this'                                             #this
     ;
 
 
