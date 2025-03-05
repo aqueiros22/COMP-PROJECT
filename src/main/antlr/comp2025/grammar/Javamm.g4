@@ -15,6 +15,16 @@ ID : [a-zA-Z_$][a-zA-Z_0-9]* ;
 
 WS : [ \t\n\r\f]+ -> skip ;
 
+COMMENT_SINGLE
+    : '//' ~[\r\n]* -> skip
+    ;
+
+COMMENT_MULTI
+    : '/*' .*? '*/' -> skip
+    ;
+
+
+
 program
     : (importDecl*) classDecl EOF
     ;
@@ -41,7 +51,7 @@ methodDecl locals[boolean isPublic=false, boolean isStatic=false]
         (type name=ID
         '(' paramList? ')'
         '{' varDecl* stmt* name=RETURN expr ';' '}'
-        | 'void' 'main' '(' 'String' '[' ']' name=ID ')'
+        | 'void' 'main' '(' ID '[' ']' name=ID ')'
         '{' varDecl* stmt* '}')
     ;
 
@@ -51,7 +61,6 @@ type
     | name= INT '...'
     | 'boolean'
     | name= ID
-    | 'String'
     ;
 
 paramList
