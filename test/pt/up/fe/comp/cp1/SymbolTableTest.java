@@ -39,6 +39,9 @@ public class SymbolTableTest {
     @Test
     public void ClassAndSuper() {
         var semantics = test("symboltable/Super.jmm", false);
+        System.out.println(semantics.getSymbolTable().getSuper());
+        System.out.println(semantics.getSymbolTable().getClassName());
+        System.out.println("SymbolTable: " + semantics.getSymbolTable());
         assertEquals("Super", semantics.getSymbolTable().getClassName());
         assertEquals("UltraSuper", semantics.getSymbolTable().getSuper());
 

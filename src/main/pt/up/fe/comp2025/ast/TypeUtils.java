@@ -21,27 +21,32 @@ public class TypeUtils {
         return new Type("int", false);
     }
 
-    public static Type convertType(JmmNode typeNode) {
-
-        // TODO: When you support new types, this must be updated
-        var name = typeNode.get("name");
-        var isArray = false;
-
-        return new Type(name, isArray);
+    public static Type newVoidType() {
+        return new Type("void", false);
     }
 
+    public static Type convertType(JmmNode typeNode) {
+        var name = typeNode.get("name");
+        var isArray = typeNode.hasAttribute("isArray") && Boolean.parseBoolean(typeNode.get("isArray"));
+        return new Type(name, isArray);
+    }
 
     /**
      * Gets the {@link Type} of an arbitrary expression.
      *
      * @param expr
-     * @return
+     * @return Type of the expression
      */
     public Type getExprType(JmmNode expr) {
-
-        // TODO: Update when there are new types
-        return new Type("int", false);
+        if (expr.getKind().equals("IntLiteral")) {
+            return newIntType();
+        } else if (expr.getKind().equals("MethodCall")) {
+            String methodName = expr.get("name");
+            return table.getReturnType(methodName);
+        } else if (expr.hasAttribute("type")) {
+            return convertType(expr.getChild(0));
+        }
+        // Default case (should be updated as needed)
+        return newVoidType();
     }
-
-
 }

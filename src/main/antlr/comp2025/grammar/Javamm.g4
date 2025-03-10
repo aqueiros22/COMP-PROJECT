@@ -23,8 +23,6 @@ COMMENT_MULTI
     : '/*' .*? '*/' -> skip
     ;
 
-
-
 program
     : (importDecl*) classDecl EOF
     ;
@@ -34,13 +32,8 @@ importDecl
     ;
 
 classDecl
-    : CLASS name=ID ( 'extends' name=ID )?
-        '{'
-        ( varDecl)*
-        (methodDecl)*
-        '}'
+    : CLASS name=ID ('extends' superClass=ID)? '{' (varDecl)* (methodDecl)* '}'
     ;
-
 
 varDecl
     : type name=ID ';'
@@ -48,32 +41,27 @@ varDecl
 
 methodDecl locals[boolean isPublic=false, boolean isStatic=false]
     : (name=PUBLIC {$isPublic=true;})? ('static' {$isStatic=true;})?
-        (type name=ID
-        '(' paramList? ')'
-        '{' varDecl* stmt* name=RETURN expr ';' '}'
+        (type name=ID '(' (param (',' param)*)? ')'
+        '{' varDecl* stmt* 'return' expr ';' '}'
         | 'void' 'main' '(' name=ID '[' ']' name=ID ')'
         '{' varDecl* stmt* '}')
-    ;
-
-type locals[boolean isArray=false, boolean isVarargs=false]
-    : name=INT { $isArray=false; $isVarargs=false; }
-    | name=INT '[' ']' { $isArray=true; $isVarargs=false; }
-    | name=INT '...' { $isArray=true; $isVarargs=true; }
-    | 'boolean' { $isArray=false; $isVarargs=false; }
-    | name=ID { $isArray=false; $isVarargs=false; }
-    ;
-
-paramList
-    : param (',' param)*
     ;
 
 param
     : type name=ID
     ;
 
+type locals[boolean isArray=false, boolean isVarargs=false]
+    : name=INT { $isArray=false; $isVarargs=false; }
+    | name=INT '[' ']' { $isArray=true; $isVarargs=false; }
+    | name=INT '...' { $isArray=true; $isVarargs=true; }
+    | name='boolean' { $isArray=false; $isVarargs=false; }
+    | name=ID { $isArray=false; $isVarargs=false; }
+    ;
+
 stmt
     : expr '=' expr ';' #assign
-    | name=RETURN expr ';' #return
+    | 'return' expr ';' #return
     | 'if' '(' expr ')' (stmt | '{' stmt* '}') ('else' (stmt | '{' stmt* '}'))? #if
     | 'while' '(' expr ')' stmt #while
     | '{' ( stmt )* '}' #block
@@ -102,5 +90,3 @@ expr
     | name=ID                                            #var
     | 'this'                                             #this
     ;
-
-
