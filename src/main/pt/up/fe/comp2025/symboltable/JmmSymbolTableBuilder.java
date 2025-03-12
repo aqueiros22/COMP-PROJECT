@@ -92,7 +92,6 @@
             for (var field : classDecl.getChildren(VAR_DECL)) {
                 Type type = TypeUtils.convertType(field.getChild(0));
                 String name = field.get("name");
-                System.out.println("Field: " + name + ", Type: " + type.getName());
                 fields.add(new Symbol(type, name));
             }
 

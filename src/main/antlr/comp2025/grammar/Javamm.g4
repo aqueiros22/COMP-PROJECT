@@ -41,12 +41,12 @@ varDecl
 
 methodDecl locals[boolean isPublic=false, boolean isStatic=false]
     : (name=PUBLIC {$isPublic=true;})? ('static' {$isStatic=true;})?
-        (type name=ID '(' (param (',' param)*)? ')'
-        '{' varDecl* stmt* 'return' expr ';' '}'
-        | 'void' 'main' '(' name=ID '[' ']' name=ID ')'
-        '{' varDecl* stmt* '}')
+        ( returnType=type name=ID '(' (param (',' param)*)? ')'
+          '{' varDecl* stmt* 'return' expr ';' '}'
+        | returnType=type name='main' '(' ID '[' ']' ID ')'
+          '{' varDecl* stmt* '}'
+        )
     ;
-
 param
     : type name=ID
     ;
@@ -57,6 +57,7 @@ type locals[boolean isArray=false, boolean isVarargs=false]
     | name=INT '...' { $isArray=true; $isVarargs=true; }
     | name='boolean' { $isArray=false; $isVarargs=false; }
     | name=ID { $isArray=false; $isVarargs=false; }
+    | name='void' { $isArray=false; $isVarargs=false; }
     ;
 
 stmt
