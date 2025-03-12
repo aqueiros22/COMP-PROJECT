@@ -41,6 +41,7 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         addVisit(Kind.WHILE, this::visitWhileStmt);
         addVisit(Kind.ARRAY_ACCESS, this::visitArrayAccess);
         addVisit(Kind.METHOD_CALL, this::visitMethodCall);
+
     }
 
     private Void visitMethodDecl(JmmNode method, SymbolTable table) {
@@ -48,13 +49,16 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         return null;
     }
 
+
     private Void visitAssignStmt(JmmNode assignStmt, SymbolTable table) {
         JmmNode lhs = assignStmt.getChild(0);
         JmmNode rhs = assignStmt.getChild(1);
         
         Type lhsType = getNodeType(lhs, table);
         Type rhsType = getNodeType(rhs, table);
-        
+        System.out.println("LHS TYPE: " + lhsType + " | RHS TYPE: " + rhsType);
+
+
         if (lhsType == null || rhsType == null) {
             return null; // Error already reported
         }
@@ -64,6 +68,7 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                 "Type mismatch in assignment: cannot assign " + 
                 typeToString(rhsType) + " to " + typeToString(lhsType)));
         }
+        System.out.println("Chegou aqui");
         
         return null;
     }
@@ -74,7 +79,11 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         
         Type leftType = getNodeType(left, table);
         Type rightType = getNodeType(right, table);
-        
+
+        System.out.println("LEFT TYPE: " + leftType + " | RIGHT TYPE: " + rightType);
+        System.out.println("LEFT KIND: " + left.getKind() + " | RIGHT KIND: " + right.getKind());
+
+
         if (leftType == null || rightType == null) {
             return null; // Error already reported
         }
@@ -100,7 +109,17 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                     typeToString(leftType) + ", " + typeToString(rightType)));
             }
         }
-        
+        // For arithmetic operations (+, -, *, /), both operands must be numeric
+        if (operator.equals("+") || operator.equals("-") ||
+                operator.equals("*") || operator.equals("/")) {
+
+            if (!isNumericType(leftType) || !isNumericType(rightType)) {
+                addReport(newError(binaryExpr,
+                        "Operator '" + operator + "' cannot be applied to " +
+                                typeToString(leftType) + ", " + typeToString(rightType)));
+            }
+        }
+
         // For logical operations, both operands must be boolean
         if (operator.equals("&&")) {
             if (!isBooleanType(leftType) || !isBooleanType(rightType)) {
@@ -206,94 +225,140 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
     private Void visitMethodCall(JmmNode methodCall, SymbolTable table) {
         JmmNode object = methodCall.getChild(0);
         String methodName = methodCall.get("name");
-        
+
         Type objectType = getNodeType(object, table);
-        
+
         if (objectType == null) {
             return null; // Error already reported
         }
-        
+
         // If it's a call on this class
         if (objectType.getName().equals(table.getClassName())) {
             // Check if method exists
             if (!table.getMethods().contains(methodName)) {
                 // Check if it might be in the superclass
                 if (table.getSuper() == null) {
-                    addReport(newError(methodCall, 
-                        "Method " + methodName + " not found in class " + table.getClassName()));
+                    addReport(newError(methodCall,
+                            "Method " + methodName + " not found in class " + table.getClassName()));
                 }
             } else {
-                // Check parameter types
                 List<Symbol> parameters = table.getParameters(methodName);
-                int paramCount = methodCall.getNumChildren() - 1;
-                
-                if (parameters.size() != paramCount) {
-                    addReport(newError(methodCall, 
-                        "Method " + methodName + " in class " + table.getClassName() + 
-                        " cannot be applied to given types. Expected " + parameters.size() + 
-                        " arguments but got " + paramCount));
+                int paramCount = methodCall.getNumChildren() - 1; // Remove o "this"
+
+                boolean isVarargs = !parameters.isEmpty() &&
+                        parameters.get(parameters.size() - 1).getType().isArray();
+
+                if (isVarargs) {
+                    int fixedParams = parameters.size() - 1;
+
+                    // Validation of fixed arguments
+                    for (int i = 0; i < fixedParams; i++) {
+                        Type paramType = parameters.get(i).getType();
+                        Type argType = getNodeType(methodCall.getChild(i + 1), table);
+
+                        if (argType == null) continue; // Error already reported
+
+                        if (!areTypesCompatible(paramType, argType, table)) {
+                            addReport(newError(methodCall,
+                                    "Incompatible types for argument " + (i + 1) + " of method " +
+                                            methodName + ". Expected " + typeToString(paramType) +
+                                            " but got " + typeToString(argType)));
+                        }
+                    }
+
+                    // Validation of varargs arguments as simple values
+                    Type varargsType = parameters.get(fixedParams).getType();
+
+                    // Convert the type `int[]` to `int` to validate each value individually
+                    Type baseType = new Type(varargsType.getName(), false);
+
+                    for (int i = fixedParams; i < paramCount; i++) {
+                        Type argType = getNodeType(methodCall.getChild(i + 1), table);
+                        if (argType != null) {
+                            if (!areTypesCompatible(baseType, argType, table)) {
+                                addReport(newError(methodCall,
+                                        "Incompatible types for argument " + (i + 1) + " of method " +
+                                                methodName + ". Expected " + typeToString(baseType) +
+                                                " but got " + typeToString(argType)));
+                            }
+                        }
+                    }
                 } else {
+                    // For normal methods, validate the exact number of arguments
+                    if (parameters.size() != paramCount) {
+                        addReport(newError(methodCall,
+                                "Method " + methodName + " in class " + table.getClassName() +
+                                        " cannot be applied to given types. Expected " + parameters.size() +
+                                        " arguments but got " + paramCount));
+                        return null;
+                    }
+
+                    // Validation of normal arguments
                     for (int i = 0; i < parameters.size(); i++) {
                         Type paramType = parameters.get(i).getType();
                         Type argType = getNodeType(methodCall.getChild(i + 1), table);
-                        
-                        if (argType == null) {
-                            continue; // Error already reported
-                        }
-                        
+
+                        if (argType == null) continue; // Error already reported
+
                         if (!areTypesCompatible(paramType, argType, table)) {
-                            addReport(newError(methodCall, 
-                                "Incompatible types for argument " + (i + 1) + " of method " + 
-                                methodName + ". Expected " + typeToString(paramType) + 
-                                " but got " + typeToString(argType)));
+                            addReport(newError(methodCall,
+                                    "Incompatible types for argument " + (i + 1) + " of method " +
+                                            methodName + ". Expected " + typeToString(paramType) +
+                                            " but got " + typeToString(argType)));
                         }
                     }
                 }
             }
         }
-        
+
         return null;
     }
+
+
+
+
 
     // Helper methods
     private Type getNodeType(JmmNode node, SymbolTable table) {
         String kind = node.getKind();
-        
+        System.out.println("NODE KIND: " + kind);
+
+
         if (kind.equals("IntLiteral") || kind.equals("INTEGER_LITERAL") || kind.equals("Integer")) {
             return new Type("int", false);
-        } else if (kind.equals("BooleanLiteral") || kind.equals("BOOLEAN_LITERAL") || 
+        } else if (kind.equals("BooleanLiteral") || kind.equals("BOOLEAN_LITERAL") ||
                   kind.equals("True") || kind.equals("False") ||
                   (kind.equals("VAR_REF_EXPR") && (node.get("name").equals("true") || node.get("name").equals("false")))) {
             return new Type("boolean", false);
         } else if (kind.equals("VarRef") || kind.equals("VAR_REF_EXPR") || kind.equals("Var")) {
             String varName = node.get("name");
-            
+
             // Special case for true/false literals
             if (varName.equals("true") || varName.equals("false")) {
                 return new Type("boolean", false);
             }
-            
+
             // Check if it's a parameter
             for (Symbol param : table.getParameters(currentMethod)) {
                 if (param.getName().equals(varName)) {
                     return param.getType();
                 }
             }
-            
+
             // Check if it's a local variable
             for (Symbol local : table.getLocalVariables(currentMethod)) {
                 if (local.getName().equals(varName)) {
                     return local.getType();
                 }
             }
-            
+
             // Check if it's a field
             for (Symbol field : table.getFields()) {
                 if (field.getName().equals(varName)) {
                     return field.getType();
                 }
             }
-            
+
             // Variable not found
             addReport(newError(node, "Variable " + varName + " not found"));
             return null;
@@ -301,7 +366,7 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
             // For binary operations, check the specific operation if available
             if (node.hasAttribute("op")) {
                 String op = node.get("op");
-                
+
                 if (op.equals("<") || op.equals("<=") || op.equals(">") || op.equals(">=") || op.equals("&&")) {
                     return new Type("boolean", false);
                 } else {
@@ -311,12 +376,12 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                 // If no operation is specified, check the types of operands
                 JmmNode left = node.getChild(0);
                 JmmNode right = node.getChild(1);
-                
+
                 Type leftType = getNodeType(left, table);
                 Type rightType = getNodeType(right, table);
-                
+
                 // If either operand is boolean, the operation is likely logical
-                if ((leftType != null && isBooleanType(leftType)) || 
+                if ((leftType != null && isBooleanType(leftType)) ||
                     (rightType != null && isBooleanType(rightType))) {
                     return new Type("boolean", false);
                 } else {
@@ -326,27 +391,27 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         } else if (kind.equals("ArrayAccess") || kind.equals("ARRAY_ACCESS")) {
             JmmNode array = node.getChild(0);
             Type arrayType = getNodeType(array, table);
-            
+
             if (arrayType != null && arrayType.isArray()) {
                 return new Type(arrayType.getName(), false);
             }
-            
+
             return null;
         } else if (kind.equals("MethodCall") || kind.equals("METHOD_CALL")) {
             JmmNode object = node.getChild(0);
             String methodName = node.get("name");
             Type objectType = getNodeType(object, table);
-            
+
             if (objectType == null) {
                 return null;
             }
-            
+
             if (objectType.getName().equals(table.getClassName())) {
                 if (table.getMethods().contains(methodName)) {
                     return table.getReturnType(methodName);
                 }
             }
-            
+
             // Assume imported or extended classes' methods return the correct type
             return new Type("int", false); // Default assumption
         } else if (kind.equals("NewIntArray") || kind.equals("NEW_INT_ARRAY")) {
@@ -358,8 +423,16 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
             return new Type("int", false);
         } else if (kind.equals("This") || kind.equals("THIS")) {
             return new Type(table.getClassName(), false);
+        } else if (kind.equals("Array") || kind.equals("ARRAY")) {
+            if (node.getNumChildren() > 0) {
+                Type elementType = getNodeType(node.getChild(0), table);
+                if (elementType != null) {
+                    return new Type(elementType.getName(), true);
+                }
+            }
+            return null;
         }
-        
+
         // Default case
         return new Type("void", false);
     }
@@ -368,40 +441,36 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         return type.getName().equals("int") && !type.isArray();
     }
 
+
     private boolean isBooleanType(Type type) {
         return type.getName().equals("boolean") && !type.isArray();
     }
 
     private boolean areTypesCompatible(Type expected, Type actual, SymbolTable table) {
-        // Same type
+        System.out.println("EXPECTED: " + expected + " | ACTUAL: " + actual);
+
         if (expected.getName().equals(actual.getName()) && expected.isArray() == actual.isArray()) {
             return true;
         }
-        
-        // Check inheritance for objects
-        if (!expected.isArray() && !actual.isArray() && 
-            !isNumericType(expected) && !isBooleanType(expected) &&
-            !isNumericType(actual) && !isBooleanType(actual)) {
-            
-            // If expected is the class we're analyzing
-            if (expected.getName().equals(table.getClassName())) {
-                return actual.getName().equals(table.getSuper());
-            }
-            
-            // If actual is the class we're analyzing
-            if (actual.getName().equals(table.getClassName()) && table.getSuper() != null) {
-                return expected.getName().equals(table.getSuper());
-            }
-            
-            // For imported types, assume compatibility
-            if (table.getImports().contains(expected.getName()) || 
-                table.getImports().contains(actual.getName())) {
-                return true;
+
+        if (table.getImports().contains(expected.getName()) && table.getImports().contains(actual.getName())) {
+            return true;
+        }
+
+        if (!expected.isArray() && !actual.isArray()) {
+            String superClass = table.getSuper();
+
+            while (superClass != null) {
+                if (superClass.equals(expected.getName())) {
+                    return true;
+                }
+                superClass = table.getSuper();
             }
         }
-        
+
         return false;
     }
+
 
     private String typeToString(Type type) {
         return type.getName() + (type.isArray() ? "[]" : "");

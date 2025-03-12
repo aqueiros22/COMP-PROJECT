@@ -39,6 +39,7 @@ public enum Kind {
     NEW_INT_ARRAY,
     NEW_OBJECT,
     THIS,
+    VAR,
     BOOLEAN_LITERAL;
 
     private final String name;

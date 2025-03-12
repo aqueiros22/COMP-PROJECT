@@ -49,4 +49,7 @@ public class TypeUtils {
         // Default case (should be updated as needed)
         return newVoidType();
     }
+    public boolean isArray(JmmNode expr) {
+        return expr.hasAttribute("isArray") && Boolean.parseBoolean(expr.get("isArray"));
+    }
 }

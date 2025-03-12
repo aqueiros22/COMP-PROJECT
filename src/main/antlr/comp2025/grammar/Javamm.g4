@@ -42,10 +42,13 @@ varDecl
 methodDecl locals[boolean isPublic=false, boolean isStatic=false]
     : (name=PUBLIC {$isPublic=true;})? ('static' {$isStatic=true;})?
         ( returnType=type name=ID '(' (param (',' param)*)? ')'
-          '{' varDecl* stmt* 'return' expr ';' '}'
+          '{' varDecl* stmt* returnStmt '}'
         | returnType=type name='main' '(' ID '[' ']' ID ')'
           '{' varDecl* stmt* '}'
         )
+    ;
+returnStmt
+    : 'return' expr ';'
     ;
 param
     : type name=ID
@@ -61,8 +64,8 @@ type locals[boolean isArray=false, boolean isVarargs=false]
     ;
 
 stmt
-    : expr '=' expr ';' #assign
-    | 'return' expr ';' #return
+    : expr '=' expr ';' #assignStmt
+    | 'return' expr ';' #returnStm
     | 'if' '(' expr ')' (stmt | '{' stmt* '}') ('else' (stmt | '{' stmt* '}'))? #if
     | 'while' '(' expr ')' stmt #while
     | '{' ( stmt )* '}' #block
@@ -73,10 +76,10 @@ stmt
 
 expr
     : expr '|' expr                                      #or
-    | expr ('*' | '/') expr                              #binaryOp
-    | expr ('+' | '-') expr                              #binaryOp
-    | expr ('<' | '<=' | '>' | '>=') expr                #binaryOp
-    | expr '&&' expr                                     #binaryOp
+    | expr ('*' | '/') expr                              #binaryExpr
+    | expr ('+' | '-') expr                              #binaryExpr
+    | expr ('<' | '<=' | '>' | '>=') expr                #binaryExpr
+    | expr '&&' expr                                     #binaryExpr
     | expr '[' expr ']'                                  #arrayAccess
     | expr '.' 'length'                                  #length
     | expr '.' name=ID '(' (expr (',' expr)*)? ')'       #methodCall

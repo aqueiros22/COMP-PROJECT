@@ -16,6 +16,7 @@ public class SemanticAnalysisTest {
     @Test
     public void varNotDeclared() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/VarNotDeclared.jmm"));
+        System.out.println(result.getSymbolTable());
         TestUtils.mustFail(result);
     }
 
