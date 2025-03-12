@@ -71,7 +71,6 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
     private Void visitBinaryExpr(JmmNode binaryExpr, SymbolTable table) {
         JmmNode left = binaryExpr.getChild(0);
         JmmNode right = binaryExpr.getChild(1);
-        String op = binaryExpr.get("op");
         
         Type leftType = getNodeType(left, table);
         Type rightType = getNodeType(right, table);
@@ -80,29 +79,45 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
             return null; // Error already reported
         }
         
-        // Check operator compatibility
-        switch (op) {
-            case "+", "-", "*", "/":
-                if (!isNumericType(leftType) || !isNumericType(rightType)) {
-                    addReport(newError(binaryExpr, 
-                        "Operator '" + op + "' cannot be applied to " + 
-                        typeToString(leftType) + ", " + typeToString(rightType)));
-                }
-                break;
-            case "<", "<=", ">", ">=":
-                if (!isNumericType(leftType) || !isNumericType(rightType)) {
-                    addReport(newError(binaryExpr, 
-                        "Operator '" + op + "' cannot be applied to " + 
-                        typeToString(leftType) + ", " + typeToString(rightType)));
-                }
-                break;
-            case "&&":
-                if (!isBooleanType(leftType) || !isBooleanType(rightType)) {
-                    addReport(newError(binaryExpr, 
-                        "Operator '&&' cannot be applied to " + 
-                        typeToString(leftType) + ", " + typeToString(rightType)));
-                }
-                break;
+        String operator = binaryExpr.hasAttribute("op") ? binaryExpr.get("op") : "*";
+        
+        // For arithmetic operations (+, -, *, /), both operands must be numeric
+        if (operator.equals("+") || operator.equals("-") || 
+            operator.equals("*") || operator.equals("/")) {
+            
+            // If either operand is boolean, report error for arithmetic operations
+            if (isBooleanType(leftType) || isBooleanType(rightType)) {
+                addReport(newError(binaryExpr, 
+                    "Operator '" + operator + "' cannot be applied to " + 
+                    typeToString(leftType) + ", " + typeToString(rightType)));
+                return null;
+            }
+            
+            // If either operand is not numeric, report error
+            if (!isNumericType(leftType) || !isNumericType(rightType)) {
+                addReport(newError(binaryExpr, 
+                    "Operator '" + operator + "' cannot be applied to " + 
+                    typeToString(leftType) + ", " + typeToString(rightType)));
+            }
+        }
+        
+        // For logical operations, both operands must be boolean
+        if (operator.equals("&&")) {
+            if (!isBooleanType(leftType) || !isBooleanType(rightType)) {
+                addReport(newError(binaryExpr, 
+                    "Operator '&&' cannot be applied to " + 
+                    typeToString(leftType) + ", " + typeToString(rightType)));
+            }
+        }
+        
+        // For comparison operations, both operands must be numeric
+        if (operator.equals("<") || operator.equals("<=") || 
+            operator.equals(">") || operator.equals(">=")) {
+            if (!isNumericType(leftType) || !isNumericType(rightType)) {
+                addReport(newError(binaryExpr, 
+                    "Operator '" + operator + "' cannot be applied to " + 
+                    typeToString(leftType) + ", " + typeToString(rightType)));
+            }
         }
         
         return null;
@@ -242,12 +257,21 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
 
     // Helper methods
     private Type getNodeType(JmmNode node, SymbolTable table) {
-        if (node.getKind().equals("IntLiteral")) {
+        String kind = node.getKind();
+        
+        if (kind.equals("IntLiteral") || kind.equals("INTEGER_LITERAL") || kind.equals("Integer")) {
             return new Type("int", false);
-        } else if (node.getKind().equals("BooleanLiteral")) {
+        } else if (kind.equals("BooleanLiteral") || kind.equals("BOOLEAN_LITERAL") || 
+                  kind.equals("True") || kind.equals("False") ||
+                  (kind.equals("VAR_REF_EXPR") && (node.get("name").equals("true") || node.get("name").equals("false")))) {
             return new Type("boolean", false);
-        } else if (node.getKind().equals("VarRef")) {
+        } else if (kind.equals("VarRef") || kind.equals("VAR_REF_EXPR") || kind.equals("Var")) {
             String varName = node.get("name");
+            
+            // Special case for true/false literals
+            if (varName.equals("true") || varName.equals("false")) {
+                return new Type("boolean", false);
+            }
             
             // Check if it's a parameter
             for (Symbol param : table.getParameters(currentMethod)) {
@@ -273,15 +297,33 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
             // Variable not found
             addReport(newError(node, "Variable " + varName + " not found"));
             return null;
-        } else if (node.getKind().equals("BinaryExpr")) {
-            String op = node.get("op");
-            
-            if (op.equals("<") || op.equals("<=") || op.equals(">") || op.equals(">=") || op.equals("&&")) {
-                return new Type("boolean", false);
+        } else if (kind.equals("BinaryExpr") || kind.equals("BINARY_EXPR") || kind.equals("BinaryOp")) {
+            // For binary operations, check the specific operation if available
+            if (node.hasAttribute("op")) {
+                String op = node.get("op");
+                
+                if (op.equals("<") || op.equals("<=") || op.equals(">") || op.equals(">=") || op.equals("&&")) {
+                    return new Type("boolean", false);
+                } else {
+                    return new Type("int", false);
+                }
             } else {
-                return new Type("int", false);
+                // If no operation is specified, check the types of operands
+                JmmNode left = node.getChild(0);
+                JmmNode right = node.getChild(1);
+                
+                Type leftType = getNodeType(left, table);
+                Type rightType = getNodeType(right, table);
+                
+                // If either operand is boolean, the operation is likely logical
+                if ((leftType != null && isBooleanType(leftType)) || 
+                    (rightType != null && isBooleanType(rightType))) {
+                    return new Type("boolean", false);
+                } else {
+                    return new Type("int", false);
+                }
             }
-        } else if (node.getKind().equals("ArrayAccess")) {
+        } else if (kind.equals("ArrayAccess") || kind.equals("ARRAY_ACCESS")) {
             JmmNode array = node.getChild(0);
             Type arrayType = getNodeType(array, table);
             
@@ -290,7 +332,7 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
             }
             
             return null;
-        } else if (node.getKind().equals("MethodCall")) {
+        } else if (kind.equals("MethodCall") || kind.equals("METHOD_CALL")) {
             JmmNode object = node.getChild(0);
             String methodName = node.get("name");
             Type objectType = getNodeType(object, table);
@@ -307,14 +349,14 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
             
             // Assume imported or extended classes' methods return the correct type
             return new Type("int", false); // Default assumption
-        } else if (node.getKind().equals("NewIntArray")) {
+        } else if (kind.equals("NewIntArray") || kind.equals("NEW_INT_ARRAY")) {
             return new Type("int", true);
-        } else if (node.getKind().equals("NewObject")) {
+        } else if (kind.equals("NewObject") || kind.equals("NEW_OBJECT")) {
             String className = node.get("name");
             return new Type(className, false);
-        } else if (node.getKind().equals("Length")) {
+        } else if (kind.equals("Length") || kind.equals("LENGTH")) {
             return new Type("int", false);
-        } else if (node.getKind().equals("This")) {
+        } else if (kind.equals("This") || kind.equals("THIS")) {
             return new Type(table.getClassName(), false);
         }
         
@@ -364,4 +406,4 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
     private String typeToString(Type type) {
         return type.getName() + (type.isArray() ? "[]" : "");
     }
-} 
+}
