@@ -27,8 +27,19 @@ public enum Kind {
     BINARY_EXPR,
     INTEGER_LITERAL,
     VAR_REF_EXPR,
-    IMPORT_DECL;
-
+    IMPORT_DECL,
+    
+    // Additional node types needed for semantic analysis
+    IF,
+    WHILE,
+    ARRAY_ACCESS,
+    METHOD_CALL,
+    LENGTH,
+    ARRAY,
+    NEW_INT_ARRAY,
+    NEW_OBJECT,
+    THIS,
+    BOOLEAN_LITERAL;
 
     private final String name;
 
