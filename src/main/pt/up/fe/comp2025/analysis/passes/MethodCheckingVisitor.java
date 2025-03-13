@@ -50,7 +50,22 @@ public class MethodCheckingVisitor extends AnalysisVisitor {
                 List<Symbol> parameters = table.getParameters(methodName);
                 int paramCount = methodCall.getNumChildren() - 1;
                 
-                if (parameters.size() != paramCount) {
+                // Check if the last parameter is a varargs parameter
+                boolean hasVarargs = !parameters.isEmpty() && 
+                                     parameters.get(parameters.size() - 1).getType().isArray();
+                
+                if (hasVarargs) {
+                    // For varargs, we need at least the number of fixed parameters
+                    int fixedParamCount = parameters.size() - 1; // All except the last varargs parameter
+                    
+                    if (paramCount < fixedParamCount) {
+                        addReport(newError(methodCall, 
+                            "Method " + methodName + " in class " + table.getClassName() + 
+                            " cannot be applied to given types. Expected at least " + fixedParamCount + 
+                            " arguments but got " + paramCount));
+                    }
+                } else if (parameters.size() != paramCount) {
+                    // For regular methods, we need exactly the right number of parameters
                     addReport(newError(methodCall, 
                         "Method " + methodName + " in class " + table.getClassName() + 
                         " cannot be applied to given types. Expected " + parameters.size() + 

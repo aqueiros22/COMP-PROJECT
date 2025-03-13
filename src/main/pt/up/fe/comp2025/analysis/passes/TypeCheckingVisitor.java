@@ -243,8 +243,9 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                 }
             } else {
                 List<Symbol> parameters = table.getParameters(methodName);
-                int paramCount = methodCall.getNumChildren() - 1; // Remove o "this"
+                int paramCount = methodCall.getNumChildren() - 1; // Subtract the object reference
 
+                // Check if the last parameter is a varargs parameter
                 boolean isVarargs = !parameters.isEmpty() &&
                         parameters.get(parameters.size() - 1).getType().isArray();
 
@@ -252,7 +253,7 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                     int fixedParams = parameters.size() - 1;
 
                     // Validation of fixed arguments
-                    for (int i = 0; i < fixedParams; i++) {
+                    for (int i = 0; i < fixedParams && i < paramCount; i++) {
                         Type paramType = parameters.get(i).getType();
                         Type argType = getNodeType(methodCall.getChild(i + 1), table);
 
@@ -266,9 +267,8 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                         }
                     }
 
-                    // Validation of varargs arguments as simple values
+                    // Validation of varargs arguments
                     Type varargsType = parameters.get(fixedParams).getType();
-
                     // Convert the type `int[]` to `int` to validate each value individually
                     Type baseType = new Type(varargsType.getName(), false);
 
