@@ -51,6 +51,7 @@
             var returnTypes = buildReturnTypes(classDecl);
 
             validateIdentifiers(fields, methods, params, imports);
+            System.out.println("Symbol Table: " + new JmmSymbolTable(imports, className, superClass, fields, methods, returnTypes, params, locals));
 
             return new JmmSymbolTable(imports, className, superClass, fields, methods, returnTypes, params, locals);
         }

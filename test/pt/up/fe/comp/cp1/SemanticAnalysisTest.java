@@ -174,6 +174,12 @@ public class SemanticAnalysisTest {
         TestUtils.mustFail(result);
         System.out.println(result.getReports());
     }
+    @Test
+    public void testInvalidAssignment() {
+        var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ArrayInitWrong3.jmm"));
+        TestUtils.mustFail(result);
+        System.out.println(result.getReports());
 
+    }
 
 }
