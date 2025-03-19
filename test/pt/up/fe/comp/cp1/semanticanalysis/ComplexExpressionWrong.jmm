@@ -1,0 +1,16 @@
+class ComplexExpressionWrong {
+    public static void main(String[] args) {
+    }
+
+    public int foo() {
+        int a;
+        boolean b;
+        int c;
+        
+        a = 5;
+        b = true;
+        c = a + b * (a - 2) / 2; // Error: can't multiply boolean with int
+        
+        return c;
+    }
+} 

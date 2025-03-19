@@ -1,0 +1,9 @@
+class ThisKeywordWrong {
+    public static void main(String[] args) {
+        this.foo(); // Error: can't use 'this' in static method
+    }
+
+    public int foo() {
+        return 0;
+    }
+} 

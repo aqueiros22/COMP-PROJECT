@@ -5,6 +5,7 @@ class VarNotDeclared {
     }
 
     public int foo() {
-        return x;
+        // Only one undeclared variable to ensure exactly one error
+        return undeclaredVar;
     }
 }

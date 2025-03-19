@@ -1,0 +1,14 @@
+class ThisKeyword {
+    public static void main(String[] args) {
+    }
+
+    public ThisKeyword getThis() {
+        return this;
+    }
+
+    public int foo() {
+        ThisKeyword t;
+        t = this.getThis();
+        return 0;
+    }
+} 

@@ -1,0 +1,12 @@
+class DuplicateMethodDeclaration {
+    public static void main(String[] args) {
+    }
+
+    public int foo() {
+        return 1;
+    }
+
+    public int foo() { // Error: duplicate method declaration
+        return 2;
+    }
+} 

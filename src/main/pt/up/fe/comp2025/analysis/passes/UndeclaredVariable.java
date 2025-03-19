@@ -8,6 +8,9 @@ import pt.up.fe.comp2025.analysis.AnalysisVisitor;
 import pt.up.fe.comp2025.ast.Kind;
 import pt.up.fe.specs.util.SpecsCheck;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Checks if the type of the expression in a return statement is compatible with the method return type.
  *
@@ -16,15 +19,20 @@ import pt.up.fe.specs.util.SpecsCheck;
 public class UndeclaredVariable extends AnalysisVisitor {
 
     private String currentMethod;
+    // Add a set to track variables that have already been reported
+    private Set<String> reportedVariables = new HashSet<>();
 
     @Override
     public void buildVisitor() {
         addVisit(Kind.METHOD_DECL, this::visitMethodDecl);
         addVisit(Kind.VAR_REF_EXPR, this::visitVarRefExpr);
+        addVisit("Var", this::visitVarRefExpr); // Add this to handle "Var" nodes as well
     }
 
     private Void visitMethodDecl(JmmNode method, SymbolTable table) {
         currentMethod = method.get("name");
+        // Clear the set of reported variables when entering a new method
+        reportedVariables.clear();
         return null;
     }
 
@@ -34,6 +42,10 @@ public class UndeclaredVariable extends AnalysisVisitor {
         // Check if exists a parameter or variable declaration with the same name as the variable reference
         var varRefName = varRefExpr.get("name");
 
+        // Skip if we've already reported this variable in the current method
+        if (reportedVariables.contains(varRefName)) {
+            return null;
+        }
 
         // Var is a parameter, return
         if (table.getParameters(currentMethod).stream()
@@ -53,6 +65,13 @@ public class UndeclaredVariable extends AnalysisVisitor {
             return null;
         }
 
+        // Special case for true/false literals
+        if (varRefName.equals("true") || varRefName.equals("false")) {
+            return null;
+        }
+
+        // Add to the set of reported variables
+        reportedVariables.add(varRefName);
 
         // Create error report
         var message = String.format("Variable '%s' does not exist.", varRefName);
@@ -66,6 +85,4 @@ public class UndeclaredVariable extends AnalysisVisitor {
 
         return null;
     }
-
-
 }

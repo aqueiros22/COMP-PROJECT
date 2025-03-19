@@ -1,0 +1,10 @@
+class NestedArrayAccessWrong {
+    public static void main(String[] args) {
+    }
+
+    public int foo() {
+        int[] a;
+        a = new int[2];
+        return a[0][1]; // Error: a[0] is an int, not an array
+    }
+} 

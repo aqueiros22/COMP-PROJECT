@@ -1,0 +1,16 @@
+class ComplexExpression {
+    public static void main(String[] args) {
+    }
+
+    public int foo() {
+        int a;
+        int b;
+        int c;
+        
+        a = 5;
+        b = 10;
+        c = a + b * (a - b) / 2;
+        
+        return c;
+    }
+} 
