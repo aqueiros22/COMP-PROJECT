@@ -187,6 +187,7 @@ public class SemanticAnalysisTest {
     public void nestedArrayAccessWrong() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/NestedArrayAccessWrong.jmm"));
         TestUtils.mustFail(result);
+        System.out.println(result.getReports());
     }
 
 
@@ -194,30 +195,35 @@ public class SemanticAnalysisTest {
     public void complexExpression() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ComplexExpression.jmm"));
         TestUtils.noErrors(result);
+        System.out.println(result.getReports());
     }
 
     @Test
     public void complexExpressionWrong() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ComplexExpressionWrong.jmm"));
         TestUtils.mustFail(result);
+        System.out.println(result.getReports());
     }
 
     @Test
     public void methodCallChain() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/MethodCallChain.jmm"));
         TestUtils.noErrors(result);
+        System.out.println(result.getReports());
     }
 
     @Test
     public void thisKeyword() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ThisKeyword.jmm"));
         TestUtils.noErrors(result);
+        System.out.println(result.getReports());
     }
 
     @Test
     public void thisKeywordWrong() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ThisKeywordWrong.jmm"));
         TestUtils.mustFail(result);
+        System.out.println(result.getReports());
     }
 
 
@@ -225,5 +231,6 @@ public class SemanticAnalysisTest {
     public void duplicateMethodDeclaration() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/DuplicateMethodDeclaration.jmm"));
         TestUtils.mustFail(result);
+        System.out.println(result.getReports());
     }
 }

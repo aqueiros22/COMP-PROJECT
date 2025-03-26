@@ -35,15 +35,20 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit(VAR_REF_EXPR, this::visitVarRef);
         addVisit(BINARY_EXPR, this::visitBinExpr);
         addVisit(INTEGER_LITERAL, this::visitInteger);
-
-//        setDefaultVisit(this::defaultVisit);
+        addVisit("Integer", this::visitInteger);
+        
+        setDefaultVisit(this::defaultVisit);
     }
 
 
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
         var intType = TypeUtils.newIntType();
         String ollirIntType = ollirTypes.toOllirType(intType);
-        String code = node.get("value") + ollirIntType;
+        
+        String value = node.hasAttribute("value") ? node.get("value") : 
+                      (node.hasAttribute("val") ? node.get("val") : "0");
+                      
+        String code = value + ollirIntType;
         return new OllirExprResult(code);
     }
 
@@ -55,11 +60,9 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
         StringBuilder computation = new StringBuilder();
 
-        // code to compute the children
         computation.append(lhs.getComputation());
         computation.append(rhs.getComputation());
 
-        // code to compute self
         Type resType = types.getExprType(node);
         String resOllirType = ollirTypes.toOllirType(resType);
         String code = ollirTypes.nextTemp() + resOllirType;
@@ -89,12 +92,21 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
     /**
      * Default visitor. Visits every child node and return an empty result.
+     * This prevents NullPointerException when encountering unhandled node types.
      *
      * @param node
      * @param unused
      * @return
      */
     private OllirExprResult defaultVisit(JmmNode node, Void unused) {
+        System.out.println("Using default visitor for node of kind: " + node.getKind());
+
+        if (node.getKind().equals("IntLiteral") || 
+            node.getKind().equals("INTEGER") || 
+            node.getKind().equals("Integer")) {
+            
+            return visitInteger(node, unused);
+        }
 
         for (var child : node.getChildren()) {
             visit(child);
