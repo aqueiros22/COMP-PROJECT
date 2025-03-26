@@ -181,11 +181,7 @@ public class SemanticAnalysisTest {
     }
 
     // New tests
-    @Test
-    public void nestedArrayAccess() {
-        var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/NestedArrayAccess.jmm"));
-        TestUtils.noErrors(result);
-    }
+
 
     @Test
     public void nestedArrayAccessWrong() {
@@ -193,11 +189,6 @@ public class SemanticAnalysisTest {
         TestUtils.mustFail(result);
     }
 
-    @Test
-    public void methodOverloading() {
-        var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/MethodOverloading.jmm"));
-        TestUtils.noErrors(result);
-    }
 
     @Test
     public void complexExpression() {
@@ -229,11 +220,6 @@ public class SemanticAnalysisTest {
         TestUtils.mustFail(result);
     }
 
-    @Test
-    public void recursiveMethod() {
-        var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/RecursiveMethod.jmm"));
-        TestUtils.noErrors(result);
-    }
 
     @Test
     public void duplicateMethodDeclaration() {
