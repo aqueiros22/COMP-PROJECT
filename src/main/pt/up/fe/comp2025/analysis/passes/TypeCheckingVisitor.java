@@ -431,7 +431,9 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                 }
             }
             return null;
-        }
+        }   else if (kind.equals("Paren")) {
+        return getNodeType(node.getChild(0), table);
+    }
 
         // Default case
         return new Type("void", false);
