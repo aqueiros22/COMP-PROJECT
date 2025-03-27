@@ -4,14 +4,29 @@ grammar Javamm;
     package pt.up.fe.comp2025;
 }
 
-CLASS : 'class' ;
-INT : 'int' ;
-PUBLIC : 'public' ;
-RETURN : 'return' ;
+// Keywords
+CLASS: 'class';
+ELSE: 'else';
+EXTENDS: 'extends';
+IF: 'if';
+IMPORT: 'import';
+INT: 'int';
+NEW: 'new';
+PUBLIC: 'public';
+RETURN: 'return';
+STATIC: 'static';
+THIS: 'this';
+VOID: 'void';
+WHILE: 'while';
+TRUE: 'true';
+FALSE: 'false';
+MAIN: 'main';
+
+
 
 INTEGER : '0' | [1-9][0-9]* ;
 
-ID : [a-zA-Z_$][a-zA-Z_0-9]* ;
+ID: [a-zA-Z_][a-zA-Z0-9_]*;
 
 WS : [ \t\n\r\f]+ -> skip ;
 
@@ -28,11 +43,11 @@ program
     ;
 
 importDecl
-    : 'import' name=ID ( '.' name=ID )* ';'
+    : IMPORT name=ID ( '.' name=ID )* ';'
     ;
 
 classDecl
-    : CLASS name=ID ('extends' superClass=ID)? '{' (varDecl)* (methodDecl)* '}'
+    : CLASS name=ID (EXTENDS superClass=ID)? '{' (varDecl)* (methodDecl)* '}'
     ;
 
 varDecl
@@ -40,15 +55,15 @@ varDecl
     ;
 
 methodDecl locals[boolean isPublic=false, boolean isStatic=false]
-    : (name=PUBLIC {$isPublic=true;})? ('static' {$isStatic=true;})?
+    : (name=PUBLIC {$isPublic=true;})? (STATIC {$isStatic=true;})?
         ( returnType=type name=ID '(' (param (',' param)*)? ')'
           '{' varDecl* stmt* returnStmt '}'
-        | returnType=type name='main' '(' ID '[' ']' ID ')'
+        | returnType=type name=MAIN '(' ID '[' ']' ID ')'
           '{' varDecl* stmt* '}'
         )
     ;
 returnStmt
-    : 'return' expr ';'
+    : RETURN expr ';'
     ;
 param
     : type name=ID
@@ -60,14 +75,14 @@ type locals[boolean isArray=false, boolean isVarargs=false]
     | name=INT '...' { $isArray=true; $isVarargs=true; }
     | name='boolean' { $isArray=false; $isVarargs=false; }
     | name=ID { $isArray=false; $isVarargs=false; }
-    | name='void' { $isArray=false; $isVarargs=false; }
+    | name=VOID { $isArray=false; $isVarargs=false; }
     ;
 
 stmt
     : expr '=' expr ';' #assignStmt
-    | 'return' expr ';' #returnStm
-    | 'if' '(' expr ')' (stmt | '{' stmt* '}') ('else' (stmt | '{' stmt* '}'))? #if
-    | 'while' '(' expr ')' stmt #while
+    | RETURN expr ';' #returnStm
+    | IF '(' expr ')' (stmt | '{' stmt* '}') (ELSE (stmt | '{' stmt* '}'))? #if
+    | WHILE '(' expr ')' stmt #while
     | '{' ( stmt )* '}' #block
     | expr ';' #exprStmt
     | name=ID '=' expr ';' #varDecls
@@ -83,14 +98,14 @@ expr
     | expr '[' expr ']'                                  #arrayAccess
     | expr '.' 'length'                                  #length
     | expr '.' name=ID '(' (expr (',' expr)*)? ')'       #methodCall
-    | 'new' 'int' '[' expr ']'                           #newIntArray
-    | 'new' name=ID '(' ')'                              #newObject
+    | NEW INT '[' expr ']'                               #newIntArray
+    | NEW name=ID '(' ')'                                #newObject
     | '!' expr                                           #not
     | '(' expr ')'                                       #paren
     | '[' (expr (',' expr)*)? ']'                        #array
     | value=INTEGER                                      #integer
-    | 'true'                                             #true
-    | 'false'                                            #false
+    | TRUE                                               #true
+    | FALSE                                              #false
     | name=ID                                            #var
-    | 'this'                                             #this
+    | THIS                                               #this
     ;
