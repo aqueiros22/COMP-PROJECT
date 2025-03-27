@@ -1,0 +1,12 @@
+class A{
+
+
+    public static void main(String[] args) {
+
+        // Using Java keywords as variable names (this should result in errors)
+        int if = 0; // 'if' is a keyword
+        int for = 1; // 'for' is a keyword
+        boolean while = true; // 'while' is a keyword
+
+    }
+}

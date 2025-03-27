@@ -9,9 +9,12 @@ import pt.up.fe.comp.jmm.report.Stage;
 import pt.up.fe.comp2025.analysis.AnalysisVisitor;
 import pt.up.fe.comp2025.ast.Kind;
 import pt.up.fe.comp2025.ast.TypeUtils;
+import pt.up.fe.comp2025.symboltable.JmmSymbolTable;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Checks type compatibility in expressions, assignments, and method calls.
@@ -460,17 +463,39 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         }
 
         if (!expected.isArray() && !actual.isArray()) {
-            String superClass = table.getSuper();
+            String currentClass = actual.getName();
+            Set<String> visitedClasses = new HashSet<>();
 
-            while (superClass != null) {
-                if (superClass.equals(expected.getName())) {
+            // Subir na hierarquia de superclasses até encontrar expected ou null
+            while (currentClass != null) {
+                if (!visitedClasses.add(currentClass)) {
+                    System.out.println("Loop detected! Stopping.");
+                    return false; // Previne loop infinito
+                }
+
+                if (currentClass.equals(expected.getName())) {
                     return true;
                 }
-                superClass = table.getSuper();
+
+                currentClass = getSuperClassFromTable(currentClass, table);
             }
         }
 
         return false;
+    }
+    private String getSuperClassFromTable(String className, SymbolTable table) {
+        if (className.equals(table.getClassName())) {
+            return table.getSuper();
+        }
+
+
+        for (String importName : table.getImports()) {
+            if (importName.endsWith(className)) {
+                return table.getSuper();
+            }
+        }
+
+        return null;
     }
 
 

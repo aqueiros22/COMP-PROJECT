@@ -18,8 +18,8 @@ class A extends B {
 
         // Now comes the weird stuff :)
 
-        a = new C(); // assume C extends A; assume constructor takes no parameters
-        b = new C(); // assume C extends B; assume constructor takes no parameters
+        //a = new C(); // assume C extends A; assume constructor takes no parameters
+        //b = new C(); // assume C extends B; assume constructor takes no parameters
         // These next two instructions will never appear if the previous two appear,
         // they are mutually exclusive
         c = new A(); // assume B extends C; assume constructor takes no parameters
