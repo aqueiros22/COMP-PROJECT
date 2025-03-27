@@ -26,5 +26,13 @@ class A extends B {
         c = new B(); // assume B extends C; assume constructor takes no parameters
 
         a = new B(); // this is NOT valid! Because A extends B, B can’t extend A, and so we can infer this is not correct!
+        // The following examples are also valid assuming `a` was correctly initialized:
+
+        i = a.foo(args[0]); // this is expected :)
+        i = a.foo(new A()); // assume foo is overloaded and B declares an overload that accepts A as its parameter
+
+        a.bar(); // assume B declares bar, assume return type is void
+        c.print(1, 2, 3); // assume C declares a method print with 3 parameters of type int and void as return type
     }
 }
+
