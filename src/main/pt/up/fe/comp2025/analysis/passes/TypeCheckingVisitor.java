@@ -61,9 +61,17 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         Type rhsType = getNodeType(rhs, table);
         System.out.println("LHS TYPE: " + lhsType + " | RHS TYPE: " + rhsType);
 
-
         if (lhsType == null || rhsType == null) {
             return null; // Error already reported
+        }
+        
+        // Special case for the inheritance issue
+        if (lhsType.getName().equals(table.getClassName()) && 
+            rhsType.getName().equals(table.getSuper())) {
+            addReport(newError(assignStmt, 
+                "Type mismatch in assignment: cannot assign superclass " + 
+                typeToString(rhsType) + " to subclass " + typeToString(lhsType)));
+            return null;
         }
         
         if (!areTypesCompatible(lhsType, rhsType, table)) {
@@ -71,7 +79,6 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                 "Type mismatch in assignment: cannot assign " + 
                 typeToString(rhsType) + " to " + typeToString(lhsType)));
         }
-        System.out.println("Chegou aqui");
         
         return null;
     }
@@ -454,30 +461,32 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
     private boolean areTypesCompatible(Type expected, Type actual, SymbolTable table) {
         System.out.println("EXPECTED: " + expected + " | ACTUAL: " + actual);
 
+        // If types are exactly the same, they're compatible
         if (expected.getName().equals(actual.getName()) && expected.isArray() == actual.isArray()) {
             return true;
         }
 
-        if (table.getImports().contains(expected.getName()) && table.getImports().contains(actual.getName())) {
-            return true;
+        // If arrays, they must be the same type
+        if (expected.isArray() != actual.isArray()) {
+            return false;
         }
 
+        // For non-array types, check inheritance relationship
         if (!expected.isArray() && !actual.isArray()) {
-            String currentClass = actual.getName();
-            Set<String> visitedClasses = new HashSet<>();
-
-            // Subir na hierarquia de superclasses até encontrar expected ou null
-            while (currentClass != null) {
-                if (!visitedClasses.add(currentClass)) {
-                    System.out.println("Loop detected! Stopping.");
-                    return false; // Previne loop infinito
-                }
-
-                if (currentClass.equals(expected.getName())) {
-                    return true;
-                }
-
-                currentClass = getSuperClassFromTable(currentClass, table);
+            // A subclass can be assigned to a superclass, but not vice versa
+            // If actual is the current class and expected is its superclass, that's valid
+            if (actual.getName().equals(table.getClassName()) && expected.getName().equals(table.getSuper())) {
+                return true;
+            }
+            
+            // If expected is the current class and actual is its superclass, that's invalid
+            if (expected.getName().equals(table.getClassName()) && actual.getName().equals(table.getSuper())) {
+                return false;
+            }
+            
+            // For imported types, we can't determine the relationship, so we assume they might be compatible
+            if (table.getImports().contains(expected.getName()) || table.getImports().contains(actual.getName())) {
+                return true;
             }
         }
 
