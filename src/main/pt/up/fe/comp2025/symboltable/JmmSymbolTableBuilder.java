@@ -23,12 +23,9 @@
         }
 
         private static Report newError(JmmNode node, String message) {
-            return Report.newError(
-                    Stage.SEMANTIC,
-                    node.getLine(),
-                    node.getColumn(),
-                    message,
-                    null);
+            int line = (node != null) ? node.getLine() : -1; // Use -1 or another default value for missing line
+            int column = (node != null) ? node.getColumn() : -1; // Use -1 or another default value for missing column
+            return Report.newError(Stage.SEMANTIC, line, column, message, null);
         }
 
 
@@ -57,32 +54,40 @@
         }
 
         private void validateIdentifiers(List<Symbol> fields, List<String> methods, Map<String, List<Symbol>> params, List<String> imports) {
+            // Validate fields
             Set<String> fieldNames = new HashSet<>();
             for (var field : fields) {
-                if (!fieldNames.add(field.getName())) {
-                    reports.add(newError(null, "Duplicate field declaration: " + field.getName()));
-                }
-            }
-            Set<String> methodNames = new HashSet<>();
-            for (var method : methods) {
-                if (!methodNames.add(method)) {
-                    reports.add(newError(null, "Duplicate method declaration: " + method));
+                String fieldName = field.getName();
+                if (fieldName == null || !fieldNames.add(fieldName)) {
+                    reports.add(newError(null, "Duplicate or invalid field declaration: " + fieldName));
                 }
             }
 
+            // Validate methods
+            Set<String> methodNames = new HashSet<>();
+            for (var method : methods) {
+                if (method == null || !methodNames.add(method)) {
+                    reports.add(newError(null, "Duplicate or invalid method declaration: " + method));
+                }
+            }
+
+            // Validate parameters
             for (var entry : params.entrySet()) {
+                String methodName = entry.getKey();
                 Set<String> paramNames = new HashSet<>();
                 for (var param : entry.getValue()) {
-                    if (!paramNames.add(param.getName())) {
-                        reports.add(newError(null, "Duplicate parameter in method " + entry.getKey() + ": " + param.getName()));
+                    String paramName = param.getName();
+                    if (paramName == null || !paramNames.add(paramName)) {
+                        reports.add(newError(null, "Duplicate or invalid parameter in method " + methodName + ": " + paramName));
                     }
                 }
             }
 
+            // Validate imports
             Set<String> importSet = new HashSet<>();
             for (var imp : imports) {
-                if (!importSet.add(imp)) {
-                    reports.add(newError(null, "Duplicate import: " + imp));
+                if (imp == null || !importSet.add(imp)) {
+                    reports.add(newError(null, "Duplicate or invalid import: " + imp));
                 }
             }
         }

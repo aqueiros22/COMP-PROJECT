@@ -1,0 +1,4 @@
+class DuplicateFieldDeclaration {
+    int a;
+    boolean a; // Duplicate field
+}

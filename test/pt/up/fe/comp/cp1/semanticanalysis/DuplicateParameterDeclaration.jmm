@@ -1,0 +1,6 @@
+class DuplicateParameterDeclaration {
+    public int foo(int a, boolean a) { // Duplicate parameter
+        a = 0;
+        return a;
+    }
+}
