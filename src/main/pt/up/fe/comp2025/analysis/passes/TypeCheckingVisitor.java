@@ -56,23 +56,38 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
     private Void visitAssignStmt(JmmNode assignStmt, SymbolTable table) {
         JmmNode lhs = assignStmt.getChild(0);
         JmmNode rhs = assignStmt.getChild(1);
-        
+
         Type lhsType = getNodeType(lhs, table);
         Type rhsType = getNodeType(rhs, table);
         System.out.println("LHS TYPE: " + lhsType + " | RHS TYPE: " + rhsType);
-
+        System.out.println("Imports: " + table.getImports());
 
         if (lhsType == null || rhsType == null) {
             return null; // Error already reported
         }
-        
-        if (!areTypesCompatible(lhsType, rhsType, table)) {
-            addReport(newError(assignStmt, 
-                "Type mismatch in assignment: cannot assign " + 
-                typeToString(rhsType) + " to " + typeToString(lhsType)));
+
+        // Normalize imports to simple class names
+        Set<String> simpleImports = new HashSet<>();
+        for (String importName : table.getImports()) {
+            String[] parts = importName.split("\\.");
+            simpleImports.add(parts[parts.length - 1]); // Add only the simple class name
         }
-        System.out.println("Chegou aqui");
-        
+
+        // Check if both types are imported
+        boolean lhsIsImported = simpleImports.contains(lhsType.getName());
+        boolean rhsIsImported = simpleImports.contains(rhsType.getName());
+        System.out.println("LHS IS IMPORTED: " + lhsIsImported + " | RHS IS IMPORTED: " + rhsIsImported);
+
+        if (lhsIsImported && rhsIsImported) {
+            System.out.println("Both are imports, assuming assignment is valid.");
+            // Skip strict type checking for imported types
+        } else if (!areTypesCompatible(lhsType, rhsType, table)) {
+            addReport(newError(assignStmt,
+                    "Type mismatch in assignment: cannot assign " +
+                            typeToString(rhsType) + " to " + typeToString(lhsType)));
+        }
+        System.out.println("Reached end of visitAssignStmt");
+
         return null;
     }
 
