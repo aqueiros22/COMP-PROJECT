@@ -1,0 +1,13 @@
+class Test {
+    public int foo(int a, boolean b) {
+        return 0;
+    }
+    public int fol() {
+        int b;
+        b = 1;
+        boolean c = true;
+        foo(b, c); // Válido
+        foo(c, b); // Inválido: tipo de argumento incorreto
+        return 0;
+    }
+}

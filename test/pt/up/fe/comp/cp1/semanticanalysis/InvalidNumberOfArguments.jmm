@@ -1,0 +1,11 @@
+class Test {
+    public int foo(int a, boolean b) {
+        return 0;
+    }
+    public int teste() {
+        int b;
+        b = 1;
+        foo(b); // Inválido: número de argumentos incorreto
+        return 0;
+    }
+}

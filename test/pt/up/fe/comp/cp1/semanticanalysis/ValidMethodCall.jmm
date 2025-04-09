@@ -1,0 +1,9 @@
+class Test {
+    public int foo(int a, boolean b) {
+        return 0;
+    }
+    public int teste() {
+        foo(1, true); // Válido
+        return 0;
+    }
+}
