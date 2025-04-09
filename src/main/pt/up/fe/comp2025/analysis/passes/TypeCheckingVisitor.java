@@ -60,27 +60,27 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         Type lhsType = getNodeType(lhs, table);
         Type rhsType = getNodeType(rhs, table);
         System.out.println("LHS TYPE: " + lhsType + " | RHS TYPE: " + rhsType);
-        System.out.println("Imports: " + table.getImports());
+        
+        // Debug imports
+        System.out.println("Imports raw: " + table.getImports());
+        for (String imp : table.getImports()) {
+            System.out.println("Import: '" + imp + "' | Class: " + imp.getClass().getName());
+        }
 
         if (lhsType == null || rhsType == null) {
             return null; // Error already reported
         }
 
-        // Normalize imports to simple class names
-        Set<String> simpleImports = new HashSet<>();
-        for (String importName : table.getImports()) {
-            String[] parts = importName.split("\\.");
-            simpleImports.add(parts[parts.length - 1]); // Add only the simple class name
-        }
-
         // Check if both types are imported
-        boolean lhsIsImported = simpleImports.contains(lhsType.getName());
-        boolean rhsIsImported = simpleImports.contains(rhsType.getName());
+        boolean lhsIsImported = isTypeImported(lhsType.getName(), table);
+        boolean rhsIsImported = isTypeImported(rhsType.getName(), table);
+        System.out.println("LHS TYPE NAME: '" + lhsType.getName() + "' | RHS TYPE NAME: '" + rhsType.getName() + "'");
         System.out.println("LHS IS IMPORTED: " + lhsIsImported + " | RHS IS IMPORTED: " + rhsIsImported);
 
         if (lhsIsImported && rhsIsImported) {
             System.out.println("Both are imports, assuming assignment is valid.");
             // Skip strict type checking for imported types
+            return null;
         } else if (!areTypesCompatible(lhsType, rhsType, table)) {
             addReport(newError(assignStmt,
                     "Type mismatch in assignment: cannot assign " +
@@ -89,6 +89,43 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         System.out.println("Reached end of visitAssignStmt");
 
         return null;
+    }
+
+    // Helper method to check if a type is imported
+    private boolean isTypeImported(String typeName, SymbolTable table) {
+        System.out.println("Checking if type '" + typeName + "' is imported");
+        for (String importName : table.getImports()) {
+            System.out.println("  Comparing with import: '" + importName + "'");
+            
+            // Direct match
+            if (importName.equals(typeName)) {
+                System.out.println("  Direct match found!");
+                return true;
+            }
+            
+            // Check if import is a list (like [A])
+            if (importName.startsWith("[") && importName.endsWith("]")) {
+                String cleanImport = importName.substring(1, importName.length() - 1);
+                System.out.println("  Cleaned import: '" + cleanImport + "'");
+                if (cleanImport.equals(typeName)) {
+                    System.out.println("  Match found after cleaning brackets!");
+                    return true;
+                }
+            }
+            
+            // Handle fully qualified imports
+            if (importName.contains(".")) {
+                String[] parts = importName.split("\\.");
+                String simpleName = parts[parts.length - 1];
+                System.out.println("  Simple name from qualified: '" + simpleName + "'");
+                if (simpleName.equals(typeName)) {
+                    System.out.println("  Match found in qualified name!");
+                    return true;
+                }
+            }
+        }
+        System.out.println("  No match found for '" + typeName + "'");
+        return false;
     }
 
     private Void visitBinaryExpr(JmmNode binaryExpr, SymbolTable table) {
