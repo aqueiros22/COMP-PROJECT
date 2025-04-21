@@ -206,7 +206,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             .append(") ")
             .append(L_BRACKET);
     
-        var ifBody = node.getChildren("IF_BODY").stream()
+        var ifBody = node.getChildren("IF").stream()
             .map(this::visit)
             .collect(Collectors.joining("\n   ", "   ", ""));
         code.append(ifBody);
