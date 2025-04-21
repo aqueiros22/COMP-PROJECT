@@ -24,10 +24,25 @@ public class ArrayCheckingVisitor extends AnalysisVisitor {
         addVisit(Kind.ARRAY, this::visitArrayInit);
     }
 
+
     private Void visitMethodDecl(JmmNode method, SymbolTable table) {
         currentMethod = method.get("name");
+
+        // Check if varargs is the last parameter
+        var parameters = table.getParameters(currentMethod);
+        for (int i = 0; i < parameters.size(); i++) {
+            Symbol param = parameters.get(i);
+            if (param.getType().isArray() && i != parameters.size() - 1) {
+                addReport(newError(method,
+                        "Varargs must be the last parameter in the method declaration"));
+                break;
+            }
+        }
+
         return null;
     }
+
+
 
     private Void visitArrayAccess(JmmNode arrayAccess, SymbolTable table) {
         JmmNode array = arrayAccess.getChild(0);

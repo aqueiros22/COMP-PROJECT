@@ -53,11 +53,14 @@ public class OptUtils {
 
         String type = "." + switch (typeName) {
             case "int" -> "i32";
-            default -> throw new NotImplementedException(typeName);
+            case "boolean" -> "bool";
+            case "void" -> "V";
+            case "String" -> "String";
+            case "array" -> "array.i32";
+            default -> throw new NotImplementedException("Type not implemented: " + typeName);
         };
-
+    
         return type;
     }
-
 
 }

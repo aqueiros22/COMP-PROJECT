@@ -1,6 +1,8 @@
 package pt.up.fe.comp2025.optimization;
 
 import pt.up.fe.comp.jmm.analysis.JmmSemanticsResult;
+import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
+import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp.jmm.ollir.JmmOptimization;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
 
@@ -10,16 +12,18 @@ public class JmmOptimizationImpl implements JmmOptimization {
 
     @Override
     public OllirResult toOllir(JmmSemanticsResult semanticsResult) {
+        // Extract the AST and symbol table from the semantics result
+        JmmNode rootNode = semanticsResult.getRootNode();
+        SymbolTable symbolTable = semanticsResult.getSymbolTable();
 
-        // Create visitor that will generate the OLLIR code
-        var visitor = new OllirGeneratorVisitor(semanticsResult.getSymbolTable());
+        // Use a visitor pattern to traverse the AST and generate OLLIR code
+        OllirGeneratorVisitor ollirVisitor = new OllirGeneratorVisitor(symbolTable);
+        String ollirCode = ollirVisitor.visit(rootNode);
+        System.out.println("Generated OLLIR Code:");
+        System.out.println(ollirCode);
 
-        // Visit the AST and obtain OLLIR code
-        var ollirCode = visitor.visit(semanticsResult.getRootNode());
-
-        //System.out.println("\nOLLIR:\n\n" + ollirCode);
-
-        return new OllirResult(semanticsResult, ollirCode, Collections.emptyList());
+        // Return the OLLIR result
+        return new OllirResult(semanticsResult, ollirCode, semanticsResult.getReports());
     }
 
     @Override
