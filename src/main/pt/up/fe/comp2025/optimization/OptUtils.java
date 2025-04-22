@@ -50,8 +50,8 @@ public class OptUtils {
     }
 
     private String toOllirType(String typeName) {
-
-        String type = "." + switch (typeName) {
+        // Return the type without a leading dot to avoid double dots
+        return switch (typeName) {
             case "int" -> "i32";
             case "boolean" -> "bool";
             case "void" -> "V";
@@ -59,8 +59,6 @@ public class OptUtils {
             case "array" -> "array.i32";
             default -> throw new NotImplementedException("Type not implemented: " + typeName);
         };
-    
-        return type;
     }
 
 }

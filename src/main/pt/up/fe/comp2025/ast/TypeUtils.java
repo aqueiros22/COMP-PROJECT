@@ -38,9 +38,9 @@ public class TypeUtils {
      * @return Type of the expression
      */
     public Type getExprType(JmmNode expr) {
-        if (expr.getKind().equals("IntLiteral") || 
-            expr.getKind().equals("INTEGER_LITERAL") || 
-            expr.getKind().equals("Integer")) {
+        if (expr.getKind().equals("IntLiteral") ||
+                expr.getKind().equals("INTEGER_LITERAL") ||
+                expr.getKind().equals("Integer")) {
             return newIntType();
         } else if (expr.getKind().equals("MethodCall")) {
             String methodName = expr.get("name");

@@ -48,7 +48,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         String value = node.hasAttribute("value") ? node.get("value") : 
                       (node.hasAttribute("val") ? node.get("val") : "0");
                       
-        String code = value + ollirIntType;
+        String code = value + "." + ollirIntType;
         return new OllirExprResult(code);
     }
 
@@ -80,12 +80,12 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
 
     private OllirExprResult visitVarRef(JmmNode node, Void unused) {
-
         var id = node.get("name");
         Type type = types.getExprType(node);
         String ollirType = ollirTypes.toOllirType(type);
 
-        String code = id + ollirType;
+        // Format variable reference with correct type
+        String code = id + "." + ollirType;
 
         return new OllirExprResult(code);
     }
