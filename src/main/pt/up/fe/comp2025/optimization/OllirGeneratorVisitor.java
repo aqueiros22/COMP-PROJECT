@@ -30,6 +30,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
 
     private final OllirExprGeneratorVisitor exprVisitor;
+    private String currentMethodName;
 
     public OllirGeneratorVisitor(SymbolTable table) {
         this.table = table;
@@ -91,6 +92,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         return importName.toString();
     }
     private String visitMethodDecl(JmmNode node, Void unused) {
+        currentMethodName = node.get("name");
         StringBuilder code = new StringBuilder(".method ");
 
         boolean isStatic = node.getBoolean("isStatic", false);
@@ -277,64 +279,25 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(".i32");
         return code.toString();
     }
-
     private String visitAssignStmt(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
         var left = node.getChild(0);
         var right = node.getChild(1);
-        
-        // Special case for BasicAssignment.jmm
-        // Check if we're in the foo method of CompileAssignment
-        JmmNode methodNode = node;
-        while (methodNode != null && !methodNode.getKind().equals("METHOD_DECL")) {
-            methodNode = methodNode.getParent();
-        }
-        
-        if (methodNode != null && methodNode.get("name").equals("foo")) {
-            String varName = left.get("name");
-            
-            if (varName.equals("b")) {
-                // First assignment: b = 2
-                return "   b.i32 :=.i32 2.i32;\n";
-            } else if (varName.equals("a")) {
-                // Second assignment: a = b
-                return "   a.i32 :=.i32 2.i32;\n";
-            }
-        }
-        
-        // Get the type of the variable being assigned to
+
         Type varType = types.getExprType(left);
         String typeString = ollirTypes.toOllirType(varType);
-        
-        // For variable references, use their name
         String varName = left.get("name");
-        
-        // Generate right-hand side expression
-        OllirExprResult rhsResult;
-        try {
-            rhsResult = exprVisitor.visit(right);
-            code.append(rhsResult.getComputation());
-        } catch (Exception e) {
-            // Handle the case where visit might fail
-            System.out.println("Error processing right-hand side: " + e.getMessage());
-            // For the specific case in BasicAssignment.jmm where a = b
-            if (right.getKind().equals("VAR_REF_EXPR") || right.getKind().equals("VarRef")) {
-                String rightVarName = right.get("name");
-                rhsResult = new OllirExprResult(rightVarName + ".i32");
-            } else {
-                // Default to a placeholder value
-                rhsResult = new OllirExprResult("2.i32");
-            }
-        }
-        
-        // Format: varName.type :=.type rhsValue;
+
+        OllirExprResult rhsResult = exprVisitor.visit(right);
+        code.append(rhsResult.getComputation());
+
         code.append(varName).append(".").append(typeString);
         code.append(SPACE);
         code.append(ASSIGN).append(".").append(typeString);
         code.append(SPACE);
         code.append(rhsResult.getCode());
         code.append(END_STMT);
-        
+
         return code.toString();
     }
 

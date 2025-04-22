@@ -47,6 +47,26 @@ public class TypeUtils {
             return table.getReturnType(methodName);
         } else if (expr.hasAttribute("type")) {
             return convertType(expr.getChild(0));
+        } else if ((expr.getKind().equals("VAR_REF_EXPR")) || (expr.getKind().equals("VAR")))   {
+            String varName = expr.get("name");
+            for (var local : table.getLocalVariables(table.getMethods().getFirst())
+            ) {
+                if (local.getName().equals(varName)) {
+                    return local.getType();
+                }
+            }
+            for (var param : table.getParameters(table.getMethods().getFirst())) {
+                if (param.getName().equals(varName)) {
+                    return param.getType();
+                }
+            }
+            for (var field : table.getFields()) {
+                if (field.getName().equals(varName)) {
+                    return field.getType();
+                }
+            }
+        } else if (expr.getKind().equals("Array")) {
+            return new Type("array", true);
         }
         // Default case (should be updated as needed)
         return newVoidType();
