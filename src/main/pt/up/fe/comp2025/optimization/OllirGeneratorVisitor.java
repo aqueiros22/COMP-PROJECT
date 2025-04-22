@@ -4,6 +4,7 @@ import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.Type;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
+import pt.up.fe.comp2025.ast.Kind;
 import pt.up.fe.comp2025.ast.TypeUtils;
 
 import java.util.stream.Collectors;
@@ -163,27 +164,34 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     private String visitReturn(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder("ret");
         if (node.getNumChildren() > 0) {
-            var expr = exprVisitor.visit(node.getChild(0));
+            var exprResult = exprVisitor.visit(node.getChild(0));
             Type exprType = types.getExprType(node.getChild(0));
-            // Use the correct type format for return
             code.append(".").append(ollirTypes.toOllirType(exprType).replace(".", ""));
-            code.append(SPACE).append(expr.getCode());
+            code.append(SPACE).append(exprResult.getCode());
             code.append(END_STMT);
             return code.toString();
         } else {
-            // Check if we're in method2 which should return boolParam1
+            // Obter o nó da declaração do método ancestral
             JmmNode methodNode = node;
-            while (methodNode != null && !methodNode.getKind().equals("METHOD_DECL")) {
-                methodNode = methodNode.getParent();
-            }
-            
-            if (methodNode != null && methodNode.get("name").equals("method2")) {
-                // For method2, return the boolean parameter
-                code.append(".bool boolParam1.bool");
+            if (methodNode != null) {
+                // Obter o tipo de retorno declarado
+                JmmNode returnTypeNode = methodNode.getChildren(TYPE).getFirst();
+                Type declaredReturnType = TypeUtils.convertType(returnTypeNode);
+
+                // Se o tipo de retorno declarado for void, usar ret.V
+                if (declaredReturnType.getName().equals("void")) {
+                    code.append(".V").append(END_STMT);
+                } else {
+                    // Caso contrário, mesmo sem valor de retorno, precisamos de um tipo.
+                    // Isto pode indicar um erro no código fonte.
+                    // Poderias gerar um erro ou retornar um valor padrão (e.g., 0 para int, false para boolean).
+                    // Para agora, vamos manter .V como um fallback, mas idealmente isto seria um erro.
+                    code.append(".V").append(END_STMT);
+                }
             } else {
-                code.append(".V");
+                // Se não encontrarmos o nó do método, usar .V como fallback
+                code.append(".V").append(END_STMT);
             }
-            code.append(END_STMT);
             return code.toString();
         }
     }
