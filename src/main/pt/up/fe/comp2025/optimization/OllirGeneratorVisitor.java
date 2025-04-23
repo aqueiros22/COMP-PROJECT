@@ -49,6 +49,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(PARAM, this::visitParam);
         addVisit(RETURN_STMT, this::visitReturn);
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
+        addVisit("NewIntArray", this::visitNewIntArray);
         addVisit(VAR_DECL, this::visitVarDecl);
         addVisit(BINARY_EXPR, this::visitBinaryOp);
         addVisit(IF, this::visitIfStmt);
@@ -128,6 +129,13 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         var returnTypeNode = node.getChildren(TYPE).get(0);
         String returnType = ollirTypes.toOllirType(returnTypeNode);
+        
+        // Special handling for array return types
+        if (returnTypeNode.getBoolean("isArray", false)) {
+            // Make sure array types are correctly formatted as .array.i32
+            returnType = "array." + ollirTypes.toOllirType(new Type(returnTypeNode.get("name"), false));
+        }
+        
         // Append the return type with a dot
         code.append(".").append(returnType).append(" {").append(NL);
 
@@ -178,15 +186,35 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             String returnTypeStr = ollirTypes.toOllirType(returnType);
             
             code.append("ret.");
-            if (returnTypeStr.equals("V")) {
+            // Special handling for array return types
+            if (returnType.isArray()) {
+                code.append("array.i32");
+            } else if (returnTypeStr.equals("V")) {
                 code.append("V");
             } else {
                 code.append(returnTypeStr.replace(".", ""));
             }
             
             if (node.getNumChildren() > 0) {
-                var expr = exprVisitor.visit(node.getChild(0));
-                code.append(SPACE).append(expr.getCode());
+                JmmNode childNode = node.getChild(0);
+                
+                // Special handling for variable references in return statements
+                if (childNode.getKind().equals("Var") || childNode.getKind().equals("VarRef") || childNode.getKind().equals("VAR_REF_EXPR")) {
+                    String varName = childNode.get("name");
+                    Type varType = types.getExprType(childNode);
+                    String varTypeStr = ollirTypes.toOllirType(varType);
+                    
+                    // Special handling for array variables
+                    if (varType.isArray()) {
+                        varTypeStr = "array." + ollirTypes.toOllirType(new Type(varType.getName(), false));
+                    }
+                    
+                    code.append(SPACE).append(varName).append(".").append(varTypeStr);
+                } else {
+                    var expr = exprVisitor.visit(childNode);
+                    code.append(expr.getComputation());
+                    code.append(SPACE).append(expr.getCode());
+                }
             } else if (!returnTypeStr.equals("V")) {
                 // For non-void methods with empty return statements, provide a default value based on type
                 if (returnTypeStr.equals("i32")) {
@@ -383,6 +411,27 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(END_STMT);
         return code.toString();
     }
+    
+    private String visitNewIntArray(JmmNode node, Void unused) {
+        // Get the size expression for the array
+        var sizeExpr = exprVisitor.visit(node.getChild(0));
+        StringBuilder code = new StringBuilder();
+        
+        // Add any computation needed for the size expression
+        code.append(sizeExpr.getComputation());
+        
+        // Generate a temporary variable for the new array
+        String tempVar = ollirTypes.nextTemp();
+        
+        // Create the array with the specified size
+        code.append(tempVar)
+                .append(".array.i32 :=.array.i32 new(array, ")
+                .append(sizeExpr.getCode())
+                .append(").array.i32")
+                .append(END_STMT);
+        
+        return code.toString();
+    }
     private String visitArrayAccess(JmmNode node, Void unused) {
         var arrayName = node.get("name");
         var indexExpr = exprVisitor.visit(node.getChild(0));
@@ -407,6 +456,23 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         
         // For variable references, use their name
         String varName = left.get("name");
+        
+        // Special handling for NewIntArray
+        if (right.getKind().equals("NewIntArray")) {
+            // Generate code for the array creation
+            String arrayCreationCode = visitNewIntArray(right, unused);
+            
+            // Extract the temporary variable name from the generated code
+            // The temporary variable is at the beginning of the code before the first dot
+            String tempVar = "tmp0"; // Default fallback
+            if (arrayCreationCode.contains(".")) {
+                tempVar = arrayCreationCode.substring(0, arrayCreationCode.indexOf("."));
+            }
+            
+            // Return the array creation code followed by the assignment
+            return arrayCreationCode + 
+                   varName + ".array.i32 :=.array.i32 " + tempVar + ".array.i32" + END_STMT;
+        }
         
         // Generate right-hand side expression
         OllirExprResult rhsResult;
