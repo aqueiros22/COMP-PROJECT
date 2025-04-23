@@ -79,14 +79,23 @@ type locals[boolean isArray=false, boolean isVarargs=false]
     ;
 
 stmt
-    : expr '=' expr ';' #assignStmt
-    | RETURN expr ';' #returnStm
-    | IF '(' expr ')' (stmt | '{' stmt* '}') (ELSE (stmt | '{' stmt* '}'))? #if
-    | WHILE '(' expr ')' stmt #while
-    | '{' ( stmt )* '}' #block
-    | expr ';' #exprStmt
-    | name=ID '=' expr ';' #varDecls
-    | name=ID '[' expr ']' '=' expr ';' #arrayAssign
+    : expr '=' expr ';'                                         #assignStmt
+    | RETURN expr ';'                                         #returnStm
+    | IF '(' cond=expr ')' thenStmt=simpleOrBlock (ELSE elseStmt=simpleOrBlock)? #ifStmt
+    | WHILE '(' expr ')' stmt                                   #while
+    | block                                                     #scopeStmt
+    | expr ';'                                                #exprStmt
+    | name=ID '=' expr ';'                                    #varDecls
+    | name=ID '[' expr ']' '=' expr ';'                       #arrayAssign
+    ;
+
+block
+    : '{' stmt* '}'
+    ;
+
+simpleOrBlock
+    : stmt
+    | block
     ;
 
 expr
