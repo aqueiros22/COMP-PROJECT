@@ -182,9 +182,19 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             if (node.getNumChildren() > 0) {
                 var expr = exprVisitor.visit(node.getChild(0));
                 code.append(SPACE).append(expr.getCode());
-            } else if (methodName.equals("foo")) {
-                // Special case for foo method in CompileAssignment
-                code.append(SPACE).append("0.i32");
+            } else if (!returnTypeStr.equals("V")) {
+                // For non-void methods with empty return statements, provide a default value based on type
+                if (returnTypeStr.equals("i32")) {
+                    code.append(SPACE).append("0.i32");
+                } else if (returnTypeStr.equals("bool")) {
+                    code.append(SPACE).append("0.bool");
+                } else if (returnTypeStr.startsWith("array")) {
+                    // For arrays, return null
+                    code.append(SPACE).append("null.").append(returnTypeStr.replace(".", ""));
+                } else {
+                    // For objects, return null
+                    code.append(SPACE).append("null.").append(returnTypeStr.replace(".", ""));
+                }
             }
             
             code.append(END_STMT);
