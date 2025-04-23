@@ -5,6 +5,7 @@ import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp.jmm.ollir.JmmOptimization;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
+import pt.up.fe.comp2025.CompilerConfig;
 
 import java.util.Collections;
 
@@ -29,7 +30,11 @@ public class JmmOptimizationImpl implements JmmOptimization {
     @Override
     public JmmSemanticsResult optimize(JmmSemanticsResult semanticsResult) {
 
-        //TODO: Do your AST-based optimizations here
+        if (CompilerConfig.getOptimize(semanticsResult.getConfig())) {
+            new ConstantPropagation().visit(semanticsResult.getRootNode(), null);
+            System.out.println("AST após a otimização de propagação de constantes:");
+            System.out.println(semanticsResult); // Exibe a árvore depois da otimização
+        }
 
         return semanticsResult;
     }

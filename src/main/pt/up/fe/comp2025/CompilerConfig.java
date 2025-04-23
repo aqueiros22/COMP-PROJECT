@@ -33,6 +33,7 @@ public class CompilerConfig {
     }
 
     public static boolean getOptimize(Map<String, String> config) {
+        
         return Boolean.parseBoolean(config.getOrDefault(OPTIMIZE, "false"));
     }
 

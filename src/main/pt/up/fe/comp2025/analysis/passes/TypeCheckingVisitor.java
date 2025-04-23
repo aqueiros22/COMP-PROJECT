@@ -382,7 +382,7 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
         if (kind.equals("IntLiteral") || kind.equals("INTEGER_LITERAL") || kind.equals("Integer")) {
             return new Type("int", false);
         } else if (kind.equals("BooleanLiteral") || kind.equals("BOOLEAN_LITERAL") ||
-                  kind.equals("True") || kind.equals("False") ||
+                  kind.equals("Boolean") || kind.equals("False") ||
                   (kind.equals("VAR_REF_EXPR") && (node.get("name").equals("true") || node.get("name").equals("false")))) {
             return new Type("boolean", false);
         } else if (kind.equals("VarRef") || kind.equals("VAR_REF_EXPR") || kind.equals("Var")) {

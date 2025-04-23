@@ -62,9 +62,13 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(IMPORT_DECL, this::visitImportDecl);
         addVisit(TYPE, this::visitType);
         addVisit("ExprStmt", this::visitExprStmt);
+        addVisit(BINARY_EXPR, this::visitBinExpr);
 
         setDefaultVisit(this::defaultVisit);
     }
+
+
+
     private String visitType(JmmNode node, Void unused) {
         var typeName = node.get("name");
         var isArray = node.getBoolean("isArray", false);
@@ -73,8 +77,18 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         }
         return typeName;
     }
+    private String visitBinExpr(JmmNode node, Void unused) {
+        // First, generate any preliminary computation (e.g. pushing operands into temps)
+        OllirExprResult result = exprVisitor.visit(node);
 
-    private String visitImportDecl(JmmNode node, Void unused) {
+        // Then emit the final code for the expression, as its own statement
+        // e.g. "tmp0.i32 + tmp1.i32" or "0.bool && 1.bool"
+        return result.getComputation()  // e.g. "   t0 :=.i32 …;\n"
+                + result.getCode()         // e.g. "t1.i32"
+                + END_STMT;                // e.g. ";\n"
+    }
+
+        private String visitImportDecl(JmmNode node, Void unused) {
         StringBuilder importName = new StringBuilder("import ");
         String name = node.get("name");
         if (name != null) {
@@ -157,6 +171,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         return code.toString();
     }
+
 
     private String visitVarDecl(JmmNode node, Void unused) {
         System.out.println("[visitVarDecl] Visiting: " + node);
@@ -247,18 +262,40 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     }
 
     private String visitIfStmt(JmmNode node, Void unused) {
-        var condition = exprVisitor.visit(node.getChild(0));
+        String thenLabel = ollirTypes.nextLabel("then");
+        String elseLabel = ollirTypes.nextLabel("else");
+        String endifLabel = ollirTypes.nextLabel("endif");
+
+        OllirExprResult conditionResult = exprVisitor.visit(node.getChild(0));
         StringBuilder code = new StringBuilder();
-        code.append(condition.getComputation());
-        code.append("if (")
-                .append(condition.getCode())
-                .append(") ")
-                .append(L_BRACKET);
-        var ifBody = node.getChildren("IF").stream()
-                .map(this::visit)
-                .collect(Collectors.joining("\n   ", "   ", ""));
-        code.append(ifBody);
-        code.append(R_BRACKET);
+        code.append(conditionResult.getComputation());
+        code.append("if (! ").append(conditionResult.getCode()).append(") goto ").append(elseLabel).append(END_STMT);
+
+        // Process then block
+        JmmNode thenBlockNode = node.getChildren().stream()
+                .filter(n -> n.getKind().toString().equals("BLOCK") || n.getKind().toString().equals("ExprStmt") || n.getKind().toString().equals("AssignStmt") || n.getKind().toString().equals("MethodCall")) // Adicione outros tipos de statement que podem estar no 'then'
+                .findFirst()
+                .orElse(null);
+        if (thenBlockNode != null) {
+            code.append(thenLabel).append(":\n");
+            code.append("   ").append(visit(thenBlockNode)).append("\n");
+        }
+        code.append("goto ").append(endifLabel).append(END_STMT);
+
+        // Process else block (if exists)
+        var elseBlockNode = node.getChildren().stream()
+                .filter(n -> n.getKind().toString().equals("BLOCK") && n.get("kind").equals("else")) // Assumindo que o nó 'else' tem esta propriedade
+                .findFirst()
+                .orElse(null);
+        if (elseBlockNode != null) {
+            code.append(elseLabel).append(":\n");
+            code.append("   ").append(visit(elseBlockNode)).append("\n");
+        } else {
+            code.append(elseLabel).append(":\n");
+        }
+
+        code.append(endifLabel).append(":\n");
+
         return code.toString();
     }
     private String visitWhileStmt(JmmNode node, Void unused) {

@@ -81,7 +81,7 @@ type locals[boolean isArray=false, boolean isVarargs=false]
 stmt
     : expr '=' expr ';'                                         #assignStmt
     | RETURN expr ';'                                         #returnStm
-    | IF '(' cond=expr ')' thenStmt=simpleOrBlock (ELSE elseStmt=simpleOrBlock)? #ifStmt
+    | IF '(' cond=expr ')' thenStmt=simpleOrBlock (ELSE elseStmt=simpleOrBlock)? #if
     | WHILE '(' expr ')' stmt                                   #while
     | block                                                     #scopeStmt
     | expr ';'                                                #exprStmt
