@@ -386,37 +386,57 @@ public class TypeCheckingVisitor extends AnalysisVisitor {
                   (kind.equals("VAR_REF_EXPR") && (node.get("name").equals("true") || node.get("name").equals("false")))) {
             return new Type("boolean", false);
         } else if (kind.equals("VarRef") || kind.equals("VAR_REF_EXPR") || kind.equals("Var")) {
-            String varName = node.get("name");
+        String varName = node.get("name");
 
-            // Special case for true/false literals
-            if (varName.equals("true") || varName.equals("false")) {
-                return new Type("boolean", false);
+        // Special case for true/false literals
+        if (varName.equals("true") || varName.equals("false")) {
+            return new Type("boolean", false);
+        }
+
+        // Check if it's a parameter
+        for (Symbol param : table.getParameters(currentMethod)) {
+            if (param.getName().equals(varName)) {
+                return param.getType();
             }
+        }
 
-            // Check if it's a parameter
-            for (Symbol param : table.getParameters(currentMethod)) {
-                if (param.getName().equals(varName)) {
-                    return param.getType();
+        // Check if it's a local variable
+        for (Symbol local : table.getLocalVariables(currentMethod)) {
+            if (local.getName().equals(varName)) {
+                return local.getType();
+            }
+        }
+
+        // Check if it's a field
+        for (Symbol field : table.getFields()) {
+            if (field.getName().equals(varName)) {
+                return field.getType();
+            }
+        }
+        
+        // Check if this variable is used as a target of a method call
+        JmmNode parent = node.getParent();
+        if (parent != null) {
+            String parentKind = parent.getKind();
+            // Check if parent is a method call node and this is the first child (target)
+            if ((parentKind.equals("MethodCall") || parentKind.equals("METHOD_CALL")) && 
+                parent.getChildren().size() > 0 && parent.getChildren().get(0) == node) {
+                // For imported objects used in method calls, assume they're valid
+                // Check if the variable name matches any import
+                for (String importName : table.getImports()) {
+                    // Clean up the import name (remove brackets if present)
+                    String cleanImport = importName.replaceAll("[\\[\\]]", "");
+                    if (cleanImport.equals(varName) || cleanImport.endsWith("." + varName)) {
+                        // It's an import, return a dummy type that won't cause errors
+                        return new Type(varName, false);
+                    }
                 }
             }
-
-            // Check if it's a local variable
-            for (Symbol local : table.getLocalVariables(currentMethod)) {
-                if (local.getName().equals(varName)) {
-                    return local.getType();
-                }
-            }
-
-            // Check if it's a field
-            for (Symbol field : table.getFields()) {
-                if (field.getName().equals(varName)) {
-                    return field.getType();
-                }
-            }
-
-            // Variable not found
-            addReport(newError(node, "Variable " + varName + " not found"));
-            return null;
+        }
+        
+        // Variable not found
+        addReport(newError(node, "Variable " + varName + " not found"));
+        return null;
         } else if (kind.equals("BinaryExpr") || kind.equals("BINARY_EXPR") || kind.equals("BinaryOp")) {
             // For binary operations, check the specific operation if available
             if (node.hasAttribute("op")) {

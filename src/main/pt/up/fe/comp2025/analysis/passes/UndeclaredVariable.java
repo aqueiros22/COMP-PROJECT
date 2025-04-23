@@ -46,6 +46,20 @@ public class UndeclaredVariable extends AnalysisVisitor {
         if (reportedVariables.contains(varRefName)) {
             return null;
         }
+        
+        // IMPORTANT: Check if this variable is used as a target of a method call
+        // If it is, we assume it's valid and skip the check entirely
+        JmmNode parent = varRefExpr.getParent();
+        if (parent != null) {
+            String parentKind = parent.getKind();
+            // Check if parent is a method call node (using different possible representations)
+            if ((parentKind.equals("MethodCall") || parentKind.equals("METHOD_CALL") || 
+                 parentKind.equals(Kind.METHOD_CALL.toString())) && 
+                parent.getChildren().size() > 0 && parent.getChildren().get(0) == varRefExpr) {
+                // This variable is the target of a method call, skip all checks
+                return null;
+            }
+        }
 
         // Var is a parameter, return
         if (table.getParameters(currentMethod).stream()
@@ -68,6 +82,16 @@ public class UndeclaredVariable extends AnalysisVisitor {
         // Special case for true/false literals
         if (varRefName.equals("true") || varRefName.equals("false")) {
             return null;
+        }
+        
+        // Check if the variable is an import name
+        for (String importedName : table.getImports()) {
+            // Check exact match or if it's part of an import path
+            if (importedName.equals(varRefName) || 
+                importedName.endsWith("." + varRefName) || 
+                importedName.startsWith(varRefName + ".")) {
+                return null;
+            }
         }
 
         // Add to the set of reported variables
