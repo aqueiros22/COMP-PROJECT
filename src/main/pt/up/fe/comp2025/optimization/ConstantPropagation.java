@@ -86,6 +86,7 @@ public class ConstantPropagation extends AJmmVisitor<Void, Void> {
 
     private Void visitBinaryExpr(JmmNode node, Void unused) {
         System.out.println("Visiting BinaryExpr node: " + node.getKind());
+
         JmmNode left = node.getChild(0);
         JmmNode right = node.getChild(1);
 
@@ -94,8 +95,23 @@ public class ConstantPropagation extends AJmmVisitor<Void, Void> {
 
         Integer leftVal = getConstValue(left);
         Integer rightVal = getConstValue(right);
+        System.out.println("node operation: " + node.get("op"));
 
-        if (leftVal != null && rightVal != null) {
+        // Check if we have a boolean AND operation and handle it
+        if ("&&".equals(node.get("op"))) {
+            Boolean leftBool = getBooleanValue(left);
+            Boolean rightBool = getBooleanValue(right);
+            System.out.println("leftBool: " + leftBool);
+            System.out.println("rightBool: " + rightBool);
+            if (leftBool != null && rightBool != null) {
+                // Propagate the result of the AND operation directly
+                boolean result = leftBool && rightBool;
+                JmmNode newNode = new JmmNodeImpl(List.of("Boolean"));
+                newNode.put("value", String.valueOf(result));
+                node.replace(newNode);
+                System.out.println("Replaced && operation with Boolean (value: " + result + ")");
+            }
+        } else if (leftVal != null && rightVal != null) {
             String op = node.get("op");
             int result = switch (op) {
                 case "+" -> leftVal + rightVal;
@@ -113,6 +129,13 @@ public class ConstantPropagation extends AJmmVisitor<Void, Void> {
         return null;
     }
 
+    private Boolean getBooleanValue(JmmNode node) {
+        System.out.println("getBooleanValue recebeu um nó do tipo: " + node.getKind());
+        if ("Boolean".equals(node.getKind())) {
+            return Boolean.parseBoolean(node.get("value"));
+        }
+        return null;
+    }
 
 
     private Integer getConstValue(JmmNode node) {

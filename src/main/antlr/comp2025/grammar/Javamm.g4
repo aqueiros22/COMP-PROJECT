@@ -104,8 +104,8 @@ expr
     | '(' expr ')'                                       #paren
     | '[' (expr (',' expr)*)? ']'                        #array
     | value=INTEGER                                      #integer
-    | TRUE                                               #true
-    | FALSE                                              #false
+    | value=TRUE                                         #boolean
+    | value=FALSE                                        #boolean
     | name=ID                                            #var
     | THIS                                               #this
     ;
