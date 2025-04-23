@@ -7,6 +7,7 @@
     import pt.up.fe.comp.jmm.report.Stage;
     import pt.up.fe.comp2025.ast.Kind;
     import pt.up.fe.comp2025.ast.TypeUtils;
+    import pt.up.fe.comp2025.optimization.ConstantPropagation;
     import pt.up.fe.specs.util.SpecsCheck;
 
     import java.util.*;
@@ -50,6 +51,10 @@
             validateIdentifiers(fields, methods, params, imports);
             System.out.println("Symbol Table: " + new JmmSymbolTable(imports, className, superClass, fields, methods, returnTypes, params, locals));
 
+
+            new ConstantPropagation().visit(root);
+            System.out.println("AST após a otimização de propagação de constantes:");
+            System.out.println(root.toTree()); // Exibe a árvore depois da otimização
             return new JmmSymbolTable(imports, className, superClass, fields, methods, returnTypes, params, locals);
         }
 

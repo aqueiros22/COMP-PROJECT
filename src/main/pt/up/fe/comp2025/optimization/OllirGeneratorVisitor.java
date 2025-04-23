@@ -51,7 +51,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
         addVisit("NewIntArray", this::visitNewIntArray);
         addVisit(VAR_DECL, this::visitVarDecl);
-        addVisit(BINARY_EXPR, this::visitBinaryOp);
         addVisit(IF, this::visitIfStmt);
         addVisit(WHILE, this::visitWhileStmt);
         addVisit(METHOD_CALL, this::visitMethodCall);
@@ -59,9 +58,8 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(ARRAY, this::visitArrayDecl);
         addVisit(BOOLEAN_LITERAL, this::visitLiteral);
         addVisit(INTEGER_LITERAL, this::visitLiteral);
-        addVisit(VAR_REF_EXPR, this::visitLiteral);
+        addVisit("Var", this::visitLiteral);
         addVisit(IMPORT_DECL, this::visitImportDecl);
-        addVisit(PARAM, this::visitParam);
         addVisit(TYPE, this::visitType);
         addVisit("ExprStmt", this::visitExprStmt);
 
@@ -173,18 +171,18 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     private String visitReturn(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
-        
+
         // Check if we're in a method with a specific return type
         JmmNode methodNode = node;
         while (methodNode != null && !methodNode.getKind().equals("METHOD_DECL")) {
             methodNode = methodNode.getParent();
         }
-        
+
         if (methodNode != null) {
             String methodName = methodNode.get("name");
             Type returnType = table.getReturnType(methodName);
             String returnTypeStr = ollirTypes.toOllirType(returnType);
-            
+
             code.append("ret.");
             // Special handling for array return types
             if (returnType.isArray()) {
@@ -194,21 +192,21 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             } else {
                 code.append(returnTypeStr.replace(".", ""));
             }
-            
+
             if (node.getNumChildren() > 0) {
                 JmmNode childNode = node.getChild(0);
-                
+
                 // Special handling for variable references in return statements
                 if (childNode.getKind().equals("Var") || childNode.getKind().equals("VarRef") || childNode.getKind().equals("VAR_REF_EXPR")) {
                     String varName = childNode.get("name");
                     Type varType = types.getExprType(childNode);
                     String varTypeStr = ollirTypes.toOllirType(varType);
-                    
+
                     // Special handling for array variables
                     if (varType.isArray()) {
                         varTypeStr = "array." + ollirTypes.toOllirType(new Type(varType.getName(), false));
                     }
-                    
+
                     code.append(SPACE).append(varName).append(".").append(varTypeStr);
                 } else {
                     var expr = exprVisitor.visit(childNode);
@@ -229,11 +227,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                     code.append(SPACE).append("null.").append(returnTypeStr.replace(".", ""));
                 }
             }
-            
+
             code.append(END_STMT);
             return code.toString();
         }
-        
+
         // Default implementation if we can't determine the method
         if (node.getNumChildren() > 0) {
             var expr = exprVisitor.visit(node.getChild(0));
@@ -243,27 +241,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         } else {
             code.append("ret.V");
         }
-        
+
         code.append(END_STMT);
         return code.toString();
     }
-    private String visitBinaryOp(JmmNode node, Void unused) {
-        var left = exprVisitor.visit(node.getChild(0));
-        var right = exprVisitor.visit(node.getChild(1));
-        var operator = node.get("op");
-        StringBuilder code = new StringBuilder();
-        code.append(left.getComputation());
-        code.append(right.getComputation());
-        var resultType = types.getExprType(node);
-        code.append(left.getCode())
-                .append(SPACE)
-                .append(operator)
-                .append(ollirTypes.toOllirType(resultType))
-                .append(SPACE)
-                .append(right.getCode())
-                .append(END_STMT);
-        return code.toString();
-    }
+
     private String visitIfStmt(JmmNode node, Void unused) {
         var condition = exprVisitor.visit(node.getChild(0));
         StringBuilder code = new StringBuilder();

@@ -90,11 +90,11 @@ stmt
     ;
 
 expr
-    : expr '|' expr                                      #or
-    | expr ('*' | '/') expr                              #binaryExpr
-    | expr ('+' | '-') expr                              #binaryExpr
-    | expr ('<' | '<=' | '>' | '>=') expr                #binaryExpr
-    | expr '&&' expr                                     #binaryExpr
+    : expr op='|' expr                                      #or
+    | expr op=('*' | '/') expr                              #binaryExpr
+    | expr op=('+' | '-') expr                              #binaryExpr
+    | expr op=('<' | '<=' | '>' | '>=') expr                #binaryExpr
+    | expr op='&&' expr                                     #binaryExpr
     | expr '[' expr ']'                                  #arrayAccess
     | expr '.' 'length'                                  #length
     | expr '.' name=ID '(' (expr (',' expr)*)? ')'       #methodCall
