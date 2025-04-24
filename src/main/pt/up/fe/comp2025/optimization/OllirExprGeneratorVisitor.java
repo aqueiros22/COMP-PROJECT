@@ -53,7 +53,6 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
 
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {
-
         var lhs = visit(node.getChild(0));
         var rhs = visit(node.getChild(1));
 
@@ -62,19 +61,24 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         computation.append(lhs.getComputation());
         computation.append(rhs.getComputation());
 
-        Type resType = types.getExprType(node);
-        String resOllirType = ollirTypes.toOllirType(resType);
-        String code = ollirTypes.nextTemp() + resOllirType;
-
-        computation.append(code).append(SPACE)
-                .append(ASSIGN).append(resOllirType).append(SPACE)
-                .append(lhs.getCode()).append(SPACE);
-
-        Type type = types.getExprType(node);
-        computation.append(node.get("op")).append(ollirTypes.toOllirType(type)).append(SPACE)
-                .append(rhs.getCode()).append(END_STMT);
-
-        return new OllirExprResult(code, computation);
+        // Determine the result type based on the operation
+        String op = node.get("op");
+        String resOllirType;
+        
+        // Comparison and logical operators return boolean
+        if (op.equals("<") || op.equals("<=") || op.equals(">") || op.equals(">=") || 
+            op.equals("==") || op.equals("!=") || op.equals("&&") || op.equals("||")) {
+            resOllirType = "bool";
+        } else {
+            // Arithmetic operators return the same type as operands
+            Type resType = types.getExprType(node);
+            resOllirType = ollirTypes.toOllirType(resType);
+        }
+        
+        // For direct use in if statements, just return the expression without temp variable
+        String code = lhs.getCode() + " " + op + "." + resOllirType + " " + rhs.getCode();
+        
+        return new OllirExprResult(code);
     }
 
 

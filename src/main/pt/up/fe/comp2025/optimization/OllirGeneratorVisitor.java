@@ -62,13 +62,9 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(IMPORT_DECL, this::visitImportDecl);
         addVisit(TYPE, this::visitType);
         addVisit("ExprStmt", this::visitExprStmt);
-        addVisit(BINARY_EXPR, this::visitBinExpr);
 
         setDefaultVisit(this::defaultVisit);
     }
-
-
-
     private String visitType(JmmNode node, Void unused) {
         var typeName = node.get("name");
         var isArray = node.getBoolean("isArray", false);
@@ -77,18 +73,8 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         }
         return typeName;
     }
-    private String visitBinExpr(JmmNode node, Void unused) {
-        // First, generate any preliminary computation (e.g. pushing operands into temps)
-        OllirExprResult result = exprVisitor.visit(node);
 
-        // Then emit the final code for the expression, as its own statement
-        // e.g. "tmp0.i32 + tmp1.i32" or "0.bool && 1.bool"
-        return result.getComputation()  // e.g. "   t0 :=.i32 …;\n"
-                + result.getCode()         // e.g. "t1.i32"
-                + END_STMT;                // e.g. ";\n"
-    }
-
-        private String visitImportDecl(JmmNode node, Void unused) {
+    private String visitImportDecl(JmmNode node, Void unused) {
         StringBuilder importName = new StringBuilder("import ");
         String name = node.get("name");
         if (name != null) {
@@ -106,7 +92,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         return importName.toString();
     }
     private String visitMethodDecl(JmmNode node, Void unused) {
-        StringBuilder code = new StringBuilder(".method ");
+        StringBuilder code = new StringBuilder();
 
         boolean isStatic = node.getBoolean("isStatic", false);
         boolean isPublic = node.getBoolean("isPublic", false);
@@ -117,8 +103,9 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         
         // Special case for main method - use "public static" order
         if (name.equals("main") && isStatic && isPublic) {
-            code.append("public static ");
+            code.append(".method public static ");
         } else {
+            code.append(".method ");
             if (isStatic) {
                 code.append("static ");
             }
@@ -171,7 +158,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         return code.toString();
     }
-
 
     private String visitVarDecl(JmmNode node, Void unused) {
         System.out.println("[visitVarDecl] Visiting: " + node);
@@ -262,58 +248,126 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     }
 
     private String visitIfStmt(JmmNode node, Void unused) {
+        // Get the condition expression
+        JmmNode condNode = node.getChild(0);
+        
+        // Generate unique labels for this if statement
         String thenLabel = ollirTypes.nextLabel("then");
-        String elseLabel = ollirTypes.nextLabel("else");
         String endifLabel = ollirTypes.nextLabel("endif");
-
-        OllirExprResult conditionResult = exprVisitor.visit(node.getChild(0));
+        
         StringBuilder code = new StringBuilder();
-        code.append(conditionResult.getComputation());
-        code.append("if (! ").append(conditionResult.getCode()).append(") goto ").append(elseLabel).append(END_STMT);
-
-        // Process then block
-        JmmNode thenBlockNode = node.getChildren().stream()
-                .filter(n -> n.getKind().toString().equals("BLOCK") || n.getKind().toString().equals("ExprStmt") || n.getKind().toString().equals("AssignStmt") || n.getKind().toString().equals("MethodCall")) // Adicione outros tipos de statement que podem estar no 'then'
-                .findFirst()
-                .orElse(null);
-        if (thenBlockNode != null) {
-            code.append(thenLabel).append(":\n");
-            code.append("   ").append(visit(thenBlockNode)).append("\n");
+        
+        // Generate the condition computation and store in temp variable
+        OllirExprResult condition = exprVisitor.visit(condNode);
+        
+        // For binary expressions, we need to store the result in a temporary variable
+        String tempVar = ollirTypes.nextTemp();
+        String boolType = "bool";
+        
+        code.append(condition.getComputation());
+        code.append(tempVar).append(".").append(boolType);
+        code.append(" :=.").append(boolType).append(" ");
+        code.append(condition.getCode());
+        code.append(END_STMT);
+        
+        // Generate the if condition and branch
+        code.append("if (").append(tempVar).append(".").append(boolType).append(") goto ").append(thenLabel).append(";").append(NL);
+        
+        // Generate the else block (if it exists)
+        if (node.getNumChildren() > 2) {
+            JmmNode elseBlock = node.getChild(2);
+            
+            // Handle SimpleOrBlock wrapper
+            if (elseBlock.getKind().equals("SimpleOrBlock")) {
+                if (elseBlock.getNumChildren() > 0) {
+                    elseBlock = elseBlock.getChild(0);
+                }
+            }
+            
+            // Handle ScopeStmt and Block wrappers
+            if (elseBlock.getKind().equals("ScopeStmt") && elseBlock.getNumChildren() > 0) {
+                elseBlock = elseBlock.getChild(0);
+            }
+            if (elseBlock.getKind().equals("Block") && elseBlock.getNumChildren() > 0) {
+                // Process all statements in the block
+                for (JmmNode stmt : elseBlock.getChildren()) {
+                    code.append(visit(stmt));
+                }
+            } else {
+                // Just a single statement
+                code.append(visit(elseBlock));
+            }
         }
-        code.append("goto ").append(endifLabel).append(END_STMT);
-
-        // Process else block (if exists)
-        var elseBlockNode = node.getChildren().stream()
-                .filter(n -> n.getKind().toString().equals("BLOCK") && n.get("kind").equals("else")) // Assumindo que o nó 'else' tem esta propriedade
-                .findFirst()
-                .orElse(null);
-        if (elseBlockNode != null) {
-            code.append(elseLabel).append(":\n");
-            code.append("   ").append(visit(elseBlockNode)).append("\n");
+        
+        // Add goto to skip the then block
+        code.append(NL).append("goto ").append(endifLabel).append(";").append(NL);
+        
+        // Generate the then block with its label
+        code.append(thenLabel).append(":").append(NL);
+        JmmNode thenBlock = node.getChild(1);
+        
+        // Handle SimpleOrBlock wrapper
+        if (thenBlock.getKind().equals("SimpleOrBlock")) {
+            if (thenBlock.getNumChildren() > 0) {
+                thenBlock = thenBlock.getChild(0);
+            }
+        }
+        
+        // Handle ScopeStmt and Block wrappers
+        if (thenBlock.getKind().equals("ScopeStmt") && thenBlock.getNumChildren() > 0) {
+            thenBlock = thenBlock.getChild(0);
+        }
+        if (thenBlock.getKind().equals("Block") && thenBlock.getNumChildren() > 0) {
+            // Process all statements in the block
+            for (JmmNode stmt : thenBlock.getChildren()) {
+                code.append(visit(stmt));
+            }
         } else {
-            code.append(elseLabel).append(":\n");
+            // Just a single statement
+            code.append(visit(thenBlock));
         }
-
-        code.append(endifLabel).append(":\n");
-
+        
+        // Add the endif label with a newline before it
+        code.append(NL).append(endifLabel).append(":").append(NL);
+        
         return code.toString();
     }
+
     private String visitWhileStmt(JmmNode node, Void unused) {
         var condition = exprVisitor.visit(node.getChild(0));
+        
+        // Generate unique labels for this while statement
+        String loopLabel = ollirTypes.nextLabel("loop");
+        String endLabel = ollirTypes.nextLabel("endloop");
+        
         StringBuilder code = new StringBuilder();
+        
+        // Add the loop label
+        code.append(loopLabel).append(":").append(NL);
+        
+        // Add any computation needed for the condition
         code.append(condition.getComputation());
-        code.append("while (")
-                .append(condition.getCode())
-                .append(") ")
-                .append(L_BRACKET);
-        var body = node.getChildren("BODY").stream()
-                .map(this::visit)
-                .collect(Collectors.joining("\n   ", "   ", ""));
-        code.append(body);
-        code.append(R_BRACKET);
+        
+        // Generate the condition check and conditional branch
+        code.append("if (").append(condition.getCode()).append(") goto ").append(loopLabel).append("_body;").append(NL);
+        
+        // Add goto to exit the loop when condition is false
+        code.append("goto ").append(endLabel).append(";").append(NL);
+        
+        // Generate the loop body with its label
+        code.append(loopLabel).append("_body:").append(NL);
+        JmmNode body = node.getChild(1);
+        String bodyCode = visit(body);
+        code.append(bodyCode);
+        
+        // Jump back to the condition check
+        code.append("goto ").append(loopLabel).append(";").append(NL);
+        
+        // Add the end label
+        code.append(endLabel).append(":").append(NL);
+        
         return code.toString();
     }
-
 
     private String visitMethodCall(JmmNode node, Void unused) {
         var methodName = node.get("name");
