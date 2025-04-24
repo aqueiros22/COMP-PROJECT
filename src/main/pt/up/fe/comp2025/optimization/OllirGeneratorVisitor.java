@@ -370,37 +370,46 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     }
 
     private String visitMethodCall(JmmNode node, Void unused) {
-        var methodName = node.get("name");
         StringBuilder code = new StringBuilder();
         
-        // Check if this is a call on an object (first child is the target)
-        String target = "this";
-        String invokeType = "invokevirtual";
-        int startIdx = 0; // Default: no target object, use all children as args
+        JmmNode object = node.getChild(0);
+        String methodName = node.get("name");
         
-        if (node.getNumChildren() > 0) {
-            JmmNode firstChild = node.getChild(0);
-            if (firstChild.getKind().equals("Var")) {
-                String varName = firstChild.get("name");
-                
-                // Check if this variable is an import
-                boolean isImport = false;
-                for (String importedName : table.getImports()) {
-                    // Clean up import name (remove brackets if present)
-                    String cleanImport = importedName.replaceAll("[\\[\\]]", "");
-                    if (cleanImport.equals(varName) || cleanImport.endsWith("." + varName)) {
-                        isImport = true;
-                        target = varName;
-                        invokeType = "invokestatic";
-                        startIdx = 1; // Skip the target object when collecting args
-                        break;
-                    }
+        // Get the target object
+        String target;
+        String invokeType;
+        
+        if (object.getKind().equals("This")) {
+            target = "this";
+            invokeType = "invokevirtual";
+        } else {
+            // For static method calls on imported classes
+            String objectName = object.get("name");
+            boolean isImported = false;
+            
+            for (String importName : table.getImports()) {
+                if (importName.endsWith("." + objectName) || importName.equals(objectName)) {
+                    isImported = true;
+                    break;
                 }
+            }
+            
+            if (isImported) {
+                target = objectName;
+                invokeType = "invokestatic";
+            } else {
+                // For instance method calls
+                OllirExprResult objResult = exprVisitor.visit(object);
+                code.append(objResult.getComputation());
+                target = objResult.getCode();
+                invokeType = "invokevirtual";
             }
         }
         
         // Process arguments
         StringBuilder argsCode = new StringBuilder();
+        int startIdx = 1; // Skip the first child which is the object
+        
         for (int i = startIdx; i < node.getNumChildren(); i++) {
             JmmNode argNode = node.getChild(i);
             
@@ -666,7 +675,19 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     private String visitExprStmt(JmmNode node, Void unused) {
         // For expression statements, just visit the child expression
         if (node.getNumChildren() > 0) {
-            return visit(node.getChild(0));
+            JmmNode childNode = node.getChild(0);
+            
+            // Special handling for method calls
+            if (childNode.getKind().equals("MethodCall")) {
+                return visitMethodCall(childNode, unused);
+            }
+            
+            // Special handling for Length expressions
+            if (childNode.getKind().equals("Length")) {
+                return visitLength(childNode, unused);
+            }
+            
+            return visit(childNode);
         }
         return "";
     }
@@ -674,5 +695,23 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     private String defaultVisit(JmmNode node, Void unused) {
         System.out.println("Unhandled node: " + node);
         return "";
+    }
+
+    private String visitLength(JmmNode node, Void unused) {
+        // Get the array object
+        JmmNode arrayNode = node.getChild(0);
+        OllirExprResult arrayResult = exprVisitor.visit(arrayNode);
+        
+        // Generate a temporary variable to store the length result
+        String tempVar = ollirTypes.nextTemp();
+        
+        StringBuilder code = new StringBuilder();
+        code.append(arrayResult.getComputation());
+        code.append(tempVar).append(".i32 :=.i32 arraylength(")
+            .append(arrayResult.getCode())
+            .append(").i32")
+            .append(END_STMT);
+        
+        return code.toString();
     }
 }

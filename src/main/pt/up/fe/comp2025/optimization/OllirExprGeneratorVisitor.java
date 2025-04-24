@@ -35,6 +35,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit("Var", this::visitVarRef);
         addVisit("BinaryExpr", this::visitBinExpr);
         addVisit("Integer", this::visitInteger);
+        addVisit("Length", this::visitLength);
         
         setDefaultVisit(this::defaultVisit);
     }
@@ -91,6 +92,24 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         String code = id + "." + ollirType;
 
         return new OllirExprResult(code);
+    }
+
+    private OllirExprResult visitLength(JmmNode node, Void unused) {
+        // Get the array object
+        JmmNode arrayNode = node.getChild(0);
+        OllirExprResult arrayResult = visit(arrayNode);
+        
+        StringBuilder computation = new StringBuilder();
+        computation.append(arrayResult.getComputation());
+        
+        // Generate a temporary variable to store the length result
+        String tempVar = "tmp" + (Math.abs(node.hashCode()) % 1000);
+        
+        computation.append(tempVar).append(".i32 :=.i32 arraylength(")
+            .append(arrayResult.getCode())
+            .append(").i32;\n");
+        
+        return new OllirExprResult(tempVar + ".i32", computation.toString());
     }
 
     /**
