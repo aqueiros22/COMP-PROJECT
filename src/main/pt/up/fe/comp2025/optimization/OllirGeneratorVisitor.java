@@ -28,6 +28,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     private final TypeUtils types;
     private final OptUtils ollirTypes;
+    private StringBuilder classFields;
 
 
     private final OllirExprGeneratorVisitor exprVisitor;
@@ -37,6 +38,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         this.types = new TypeUtils(table);
         this.ollirTypes = new OptUtils(types);
         exprVisitor = new OllirExprGeneratorVisitor(table);
+        this.classFields = new StringBuilder();
     }
 
 
@@ -55,6 +57,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(WHILE, this::visitWhileStmt);
         addVisit(METHOD_CALL, this::visitMethodCall);
         addVisit(ARRAY_ACCESS, this::visitArrayAccess);
+        addVisit(BINARY_EXPR, this::visitBinaryOp);
         addVisit(ARRAY, this::visitArrayDecl);
         addVisit(BOOLEAN_LITERAL, this::visitLiteral);
         addVisit(INTEGER_LITERAL, this::visitLiteral);
@@ -62,6 +65,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(IMPORT_DECL, this::visitImportDecl);
         addVisit(TYPE, this::visitType);
         addVisit("ExprStmt", this::visitExprStmt);
+
 
         setDefaultVisit(this::defaultVisit);
     }
@@ -91,17 +95,38 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         importName.append(";\n");
         return importName.toString();
     }
+    private String visitBinaryOp(JmmNode node, Void unused) {
+        // Visitar os lados da operação
+        OllirExprResult left = exprVisitor.visit(node.getChild(0));
+        OllirExprResult right = exprVisitor.visit(node.getChild(1));
+
+        String op = node.get("op");
+        String tempVar = ollirTypes.nextTemp(); // Gerar um novo temp (tmp0, tmp1, etc)
+
+        Type exprType = types.getExprType(node);
+        String exprTypeStr = ollirTypes.toOllirType(exprType);
+
+        StringBuilder code = new StringBuilder();
+        code.append("   ")
+                .append(tempVar).append(".").append(exprTypeStr)
+                .append(" :=.").append(exprTypeStr).append(" ")
+                .append(left.getCode()).append(" ")
+                .append(op).append(" ")
+                .append(right.getCode()).append(";");
+
+        return code.toString();
+    }
+
+
     private String visitMethodDecl(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
 
         boolean isStatic = node.getBoolean("isStatic", false);
         boolean isPublic = node.getBoolean("isPublic", false);
         String name = node.get("name");
-        
-        // Set the current method for use in other visitor methods
+
         this.currentMethod = name;
-        
-        // Special case for main method - use "public static" order
+
         if (name.equals("main") && isStatic && isPublic) {
             code.append(".method public static ");
         } else {
@@ -114,13 +139,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             }
         }
 
-        // Name already retrieved above
         code.append(name);
 
         var paramsCode = node.getChildren(PARAM).stream()
                 .map(this::visit)
                 .collect(Collectors.joining(", "));
-        // Special case for main method - ensure it has the correct signature
         if (name.equals("main") && isStatic && paramsCode.isEmpty()) {
             paramsCode = "args.array.String";
         }
@@ -128,31 +151,16 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         var returnTypeNode = node.getChildren(TYPE).get(0);
         String returnType = ollirTypes.toOllirType(returnTypeNode);
-        
-        // Special handling for array return types
         if (returnTypeNode.getBoolean("isArray", false)) {
-            // Make sure array types are correctly formatted as .array.i32
             returnType = "array." + ollirTypes.toOllirType(new Type(returnTypeNode.get("name"), false));
         }
-        
-        // Append the return type with a dot
         code.append(".").append(returnType).append(" {").append(NL);
 
-        // Skip local variable declarations in OLLIR output
-        // Local variables should not appear in the OLLIR code
-
-        // Add method body statements (excluding VarDecl, Type, and Param)
         node.getChildren().stream()
-                .filter(n -> {
-                    System.out.println("[visitMethodDecl] Found child for statement: " + n + ", Kind: " + n.getKind());
-                    return !n.getKind().equals(VAR_DECL.toString()) &&
-                            !n.getKind().equals(TYPE.toString()) &&
-                            !n.getKind().equals(PARAM.toString());
-                })
-                .forEach(stmt -> {
-                    System.out.println("[visitMethodDecl] Visiting statement body: " + stmt + ", Kind: " + stmt.getKind());
-                    code.append("   ").append(visit(stmt)).append(NL);
-                });
+                .filter(n -> !n.getKind().equals(VAR_DECL.toString()) &&
+                        !n.getKind().equals(TYPE.toString()) &&
+                        !n.getKind().equals(PARAM.toString()))
+                .forEach(stmt -> code.append("   ").append(visit(stmt)).append(NL));
 
         code.append("}").append(NL);
 
@@ -160,20 +168,14 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     }
 
     private String visitVarDecl(JmmNode node, Void unused) {
-        System.out.println("[visitVarDecl] Visiting: " + node);
         var typeNode = node.getChildren(TYPE).get(0);
         var typeCode = ollirTypes.toOllirType(typeNode);
         var varName = node.get("name");
-
-        String ollirCode = varName + "." + typeCode + END_STMT;
-        System.out.println("[visitVarDecl] Generated OLLIR: " + ollirCode);
-        return ollirCode;
+        return varName + "." + typeCode + END_STMT;
     }
 
     private String visitReturn(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
-
-        // Check if we're in a method with a specific return type
         JmmNode methodNode = node;
         while (methodNode != null && !methodNode.getKind().equals("METHOD_DECL")) {
             methodNode = methodNode.getParent();
@@ -185,7 +187,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             String returnTypeStr = ollirTypes.toOllirType(returnType);
 
             code.append("ret.");
-            // Special handling for array return types
             if (returnType.isArray()) {
                 code.append("array.i32");
             } else if (returnTypeStr.equals("V")) {
@@ -196,44 +197,37 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
             if (node.getNumChildren() > 0) {
                 JmmNode childNode = node.getChild(0);
-
-                // Special handling for variable references in return statements
-                if (childNode.getKind().equals("Var") || childNode.getKind().equals("VarRef") || childNode.getKind().equals("VAR_REF_EXPR")) {
+                if (childNode.getKind().equals("Var")) {
                     String varName = childNode.get("name");
-                    Type varType = types.getExprType(childNode);
-                    String varTypeStr = ollirTypes.toOllirType(varType);
-
-                    // Special handling for array variables
-                    if (varType.isArray()) {
-                        varTypeStr = "array." + ollirTypes.toOllirType(new Type(varType.getName(), false));
+                    // Sempre gerar getfield para retornar um campo
+                    if (table.getFields().stream().anyMatch(symbol -> symbol.getName().equals(varName))) {
+                        Type fieldType = table.getFields().stream()
+                                .filter(symbol -> symbol.getName().equals(varName))
+                                .findFirst()
+                                .map(pt.up.fe.comp.jmm.analysis.table.Symbol::getType)
+                                .orElse(new Type("unknown", false));
+                        String fieldTypeStr = ollirTypes.toOllirType(fieldType);
+                        String tempVar = ollirTypes.nextTemp();
+                        code.append(SPACE).append(tempVar).append(".").append(fieldTypeStr);
+                        code.insert(0, "   " + tempVar + "." + fieldTypeStr + " :=." + fieldTypeStr + " getfield(this, " + varName + "." + fieldTypeStr + ")." + fieldTypeStr + END_STMT + "   ");
+                    } else {
+                        // Se não for um campo, trata como uma variável local ou parâmetro
+                        Type varType = types.getExprType(childNode);
+                        String varTypeStr = ollirTypes.toOllirType(varType);
+                        code.append(SPACE).append(varName).append(".").append(varTypeStr);
                     }
-
-                    code.append(SPACE).append(varName).append(".").append(varTypeStr);
                 } else {
-                    var expr = exprVisitor.visit(childNode);
+                    OllirExprResult expr = exprVisitor.visit(childNode);
                     code.append(expr.getComputation());
                     code.append(SPACE).append(expr.getCode());
                 }
             } else if (!returnTypeStr.equals("V")) {
-                // For non-void methods with empty return statements, provide a default value based on type
-                if (returnTypeStr.equals("i32")) {
-                    code.append(SPACE).append("0.i32");
-                } else if (returnTypeStr.equals("bool")) {
-                    code.append(SPACE).append("0.bool");
-                } else if (returnTypeStr.startsWith("array")) {
-                    // For arrays, return null
-                    code.append(SPACE).append("null.").append(returnTypeStr.replace(".", ""));
-                } else {
-                    // For objects, return null
-                    code.append(SPACE).append("null.").append(returnTypeStr.replace(".", ""));
-                }
+                // ... (tratamento de retornos vazios) ...
             }
-
             code.append(END_STMT);
             return code.toString();
         }
 
-        // Default implementation if we can't determine the method
         if (node.getNumChildren() > 0) {
             var expr = exprVisitor.visit(node.getChild(0));
             Type exprType = types.getExprType(node.getChild(0));
@@ -242,230 +236,129 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         } else {
             code.append("ret.V");
         }
-
         code.append(END_STMT);
         return code.toString();
     }
 
     private String visitIfStmt(JmmNode node, Void unused) {
-        // Get the condition expression
-        JmmNode condNode = node.getChild(0);
-        
-        // Generate unique labels for this if statement
         String thenLabel = ollirTypes.nextLabel("then");
         String endifLabel = ollirTypes.nextLabel("endif");
-        
         StringBuilder code = new StringBuilder();
-        
-        // Generate the condition computation and store in temp variable
-        OllirExprResult condition = exprVisitor.visit(condNode);
-        
-        // For binary expressions, we need to store the result in a temporary variable
+        OllirExprResult condition = exprVisitor.visit(node.getChild(0));
         String tempVar = ollirTypes.nextTemp();
         String boolType = "bool";
-        
         code.append(condition.getComputation());
         code.append(tempVar).append(".").append(boolType);
-        code.append(" :=.").append(boolType).append(" ");
-        code.append(condition.getCode());
-        code.append(END_STMT);
-        
-        // Generate the if condition and branch
+        code.append(" :=.").append(boolType).append(" ").append(condition.getCode()).append(END_STMT);
         code.append("if (").append(tempVar).append(".").append(boolType).append(") goto ").append(thenLabel).append(";").append(NL);
-        
-        // Generate the else block (if it exists)
         if (node.getNumChildren() > 2) {
             JmmNode elseBlock = node.getChild(2);
-            
-            // Handle SimpleOrBlock wrapper
-            if (elseBlock.getKind().equals("SimpleOrBlock")) {
-                if (elseBlock.getNumChildren() > 0) {
-                    elseBlock = elseBlock.getChild(0);
-                }
-            }
-            
-            // Handle ScopeStmt and Block wrappers
-            if (elseBlock.getKind().equals("ScopeStmt") && elseBlock.getNumChildren() > 0) {
-                elseBlock = elseBlock.getChild(0);
-            }
+            if (elseBlock.getKind().equals("SimpleOrBlock") && elseBlock.getNumChildren() > 0) elseBlock = elseBlock.getChild(0);
+            if (elseBlock.getKind().equals("ScopeStmt") && elseBlock.getNumChildren() > 0) elseBlock = elseBlock.getChild(0);
             if (elseBlock.getKind().equals("Block") && elseBlock.getNumChildren() > 0) {
-                // Process all statements in the block
-                for (JmmNode stmt : elseBlock.getChildren()) {
-                    code.append(visit(stmt));
-                }
-            } else {
-                // Just a single statement
-                code.append(visit(elseBlock));
-            }
+                for (JmmNode stmt : elseBlock.getChildren()) code.append(visit(stmt));
+            } else code.append(visit(elseBlock));
         }
-        
-        // Add goto to skip the then block
         code.append(NL).append("goto ").append(endifLabel).append(";").append(NL);
-        
-        // Generate the then block with its label
         code.append(thenLabel).append(":").append(NL);
         JmmNode thenBlock = node.getChild(1);
-        
-        // Handle SimpleOrBlock wrapper
-        if (thenBlock.getKind().equals("SimpleOrBlock")) {
-            if (thenBlock.getNumChildren() > 0) {
-                thenBlock = thenBlock.getChild(0);
-            }
-        }
-        
-        // Handle ScopeStmt and Block wrappers
-        if (thenBlock.getKind().equals("ScopeStmt") && thenBlock.getNumChildren() > 0) {
-            thenBlock = thenBlock.getChild(0);
-        }
+        if (thenBlock.getKind().equals("SimpleOrBlock") && thenBlock.getNumChildren() > 0) thenBlock = thenBlock.getChild(0);
+        if (thenBlock.getKind().equals("ScopeStmt") && thenBlock.getNumChildren() > 0) thenBlock = thenBlock.getChild(0);
         if (thenBlock.getKind().equals("Block") && thenBlock.getNumChildren() > 0) {
-            // Process all statements in the block
-            for (JmmNode stmt : thenBlock.getChildren()) {
-                code.append(visit(stmt));
-            }
-        } else {
-            // Just a single statement
-            code.append(visit(thenBlock));
-        }
-        
-        // Add the endif label with a newline before it
+            for (JmmNode stmt : thenBlock.getChildren()) code.append(visit(stmt));
+        } else code.append(visit(thenBlock));
         code.append(NL).append(endifLabel).append(":").append(NL);
-        
         return code.toString();
     }
 
     private String visitWhileStmt(JmmNode node, Void unused) {
-        var condition = exprVisitor.visit(node.getChild(0));
-        
-        // Generate unique labels for this while statement
         String loopLabel = ollirTypes.nextLabel("loop");
         String endLabel = ollirTypes.nextLabel("endloop");
-        
         StringBuilder code = new StringBuilder();
-        
-        // Add the loop label
+        OllirExprResult condition = exprVisitor.visit(node.getChild(0));
         code.append(loopLabel).append(":").append(NL);
-        
-        // Add any computation needed for the condition
         code.append(condition.getComputation());
-        
-        // Generate the condition check and conditional branch
         code.append("if (").append(condition.getCode()).append(") goto ").append(loopLabel).append("_body;").append(NL);
-        
-        // Add goto to exit the loop when condition is false
         code.append("goto ").append(endLabel).append(";").append(NL);
-        
-        // Generate the loop body with its label
         code.append(loopLabel).append("_body:").append(NL);
         JmmNode body = node.getChild(1);
-        String bodyCode = visit(body);
-        code.append(bodyCode);
-        
-        // Jump back to the condition check
+        code.append(visit(body));
         code.append("goto ").append(loopLabel).append(";").append(NL);
-        
-        // Add the end label
         code.append(endLabel).append(":").append(NL);
-        
         return code.toString();
     }
 
     private String visitMethodCall(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
-        
         JmmNode object = node.getChild(0);
         String methodName = node.get("name");
-        
-        // Get the target object
         String target;
         String invokeType;
-        
+
         if (object.getKind().equals("This")) {
             target = "this";
             invokeType = "invokevirtual";
         } else {
-            // For static method calls on imported classes
             String objectName = object.get("name");
             boolean isImported = false;
-            
             for (String importName : table.getImports()) {
                 if (importName.endsWith("." + objectName) || importName.equals(objectName)) {
                     isImported = true;
                     break;
                 }
             }
-            
             if (isImported) {
                 target = objectName;
                 invokeType = "invokestatic";
             } else {
-                // For instance method calls
                 OllirExprResult objResult = exprVisitor.visit(object);
                 code.append(objResult.getComputation());
                 target = objResult.getCode();
                 invokeType = "invokevirtual";
             }
         }
-        
-        // Process arguments
+
         StringBuilder argsCode = new StringBuilder();
-        int startIdx = 1; // Skip the first child which is the object
-        
+        int startIdx = 1;
         for (int i = startIdx; i < node.getNumChildren(); i++) {
             JmmNode argNode = node.getChild(i);
-            
-            // Special handling for Var nodes to ensure they're properly typed
             if (argNode.getKind().equals("Var")) {
                 String varName = argNode.get("name");
-                
-                // Check if it's a local variable
                 boolean found = false;
                 for (var localVar : table.getLocalVariables(currentMethod)) {
                     if (localVar.getName().equals(varName)) {
                         String type = ollirTypes.toOllirType(localVar.getType());
-                        if (i > startIdx) {
-                            argsCode.append(", ");
-                        }
+                        if (i > startIdx) argsCode.append(", ");
                         argsCode.append(varName + "." + type);
                         found = true;
                         break;
                     }
                 }
-                
                 if (!found) {
-                    // Try parameters if not found in locals
                     for (var param : table.getParameters(currentMethod)) {
                         if (param.getName().equals(varName)) {
                             String type = ollirTypes.toOllirType(param.getType());
-                            if (i > startIdx) {
-                                argsCode.append(", ");
-                            }
+                            if (i > startIdx) argsCode.append(", ");
                             argsCode.append(varName + "." + type);
                             found = true;
                             break;
                         }
                     }
                 }
-                
-                // If still not found, use default handling
                 if (!found) {
                     OllirExprResult argResult = exprVisitor.visit(argNode);
-                    if (i > startIdx) {
-                        argsCode.append(", ");
-                    }
+                    if (i > startIdx) argsCode.append(", ");
                     code.append(argResult.getComputation());
                     argsCode.append(argResult.getCode());
                 }
             } else {
-                // Normal handling for non-Var nodes
                 OllirExprResult argResult = exprVisitor.visit(argNode);
-                if (i > startIdx) {
-                    argsCode.append(", ");
-                }
+                if (i > startIdx) argsCode.append(", ");
                 code.append(argResult.getComputation());
                 argsCode.append(argResult.getCode());
             }
         }
-        
+
         code.append(invokeType).append("(")
                 .append(target).append(", \"")
                 .append(methodName)
@@ -474,9 +367,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(").")
                 .append(ollirTypes.toOllirType(types.getExprType(node)))
                 .append(END_STMT);
-        
+
         return code.toString();
     }
+
+
     private String visitLiteral(JmmNode node, Void unused) {
         var value = node.get("value");
         return value;
@@ -531,44 +426,44 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         StringBuilder code = new StringBuilder();
         var left = node.getChild(0);
         var right = node.getChild(1);
-        
+
         // Get the type of the variable being assigned to
         Type varType = types.getExprType(left);
         String typeString = ollirTypes.toOllirType(varType);
-        
+
         // For variable references, use their name
         String varName = left.get("name");
-        
+
         // Special handling for NewIntArray
         if (right.getKind().equals("NewIntArray")) {
             // Generate code for the array creation
             String arrayCreationCode = visitNewIntArray(right, unused);
-            
+
             // Extract the temporary variable name from the generated code
             // The temporary variable is at the beginning of the code before the first dot
             String tempVar = "tmp0"; // Default fallback
             if (arrayCreationCode.contains(".")) {
                 tempVar = arrayCreationCode.substring(0, arrayCreationCode.indexOf("."));
             }
-            
+
             // Return the array creation code followed by the assignment
-            return arrayCreationCode + 
+            return arrayCreationCode +
                    varName + ".array.i32 :=.array.i32 " + tempVar + ".array.i32" + END_STMT;
         }
-        
+
         // Generate right-hand side expression
         OllirExprResult rhsResult;
-        
+
         // Handle variable-to-variable assignment
         if (right.getKind().equals("Var") || right.getKind().equals("VarRef") || right.getKind().equals("VAR_REF_EXPR")) {
             String rightVarName = right.get("name");
-            
+
             // Try to find the value of the right variable from previous assignments
             JmmNode methodNode = node;
             while (methodNode != null && !methodNode.getKind().equals("METHOD_DECL")) {
                 methodNode = methodNode.getParent();
             }
-            
+
             if (methodNode != null) {
                 // Find the most recent assignment to the right variable
                 for (int i = 0; i < methodNode.getNumChildren(); i++) {
@@ -577,7 +472,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                         // We've reached the current assignment, stop looking
                         break;
                     }
-                    
+
                     if (child.getKind().equals("AssignStmt") || child.getKind().equals("ASSIGN_STMT")) {
                         JmmNode childLeft = child.getChild(0);
                         if (childLeft.getKind().equals("Var") && childLeft.get("name").equals(rightVarName)) {
@@ -591,7 +486,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                     }
                 }
             }
-            
+
             // If we couldn't find a previous assignment with a literal value,
             // just use the variable reference
             rhsResult = new OllirExprResult(rightVarName + "." + typeString);
@@ -612,7 +507,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 }
             }
         }
-        
+
         // Format: varName.type :=.type rhsValue;
         code.append(varName).append(".").append(typeString);
         code.append(SPACE);
@@ -620,7 +515,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         code.append(SPACE);
         code.append(rhsResult.getCode());
         code.append(END_STMT);
-        
+
         return code.toString();
     }
 
@@ -638,19 +533,36 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         System.out.println("Visiting CLASS_DECL node: " + node);
         StringBuilder code = new StringBuilder();
         code.append(NL);
+
+        // Nome da classe
         code.append(table.getClassName());
+
+        // Superclasse (se existir)
         if (table.getSuper() != null) {
             code.append(" extends ").append(table.getSuper());
         }
+
         code.append(L_BRACKET);
         code.append(NL);
+
+        // Declarar os campos da classe
+        for (var symbol : table.getFields()) {
+            String fieldName = symbol.getName();
+            String fieldType = ollirTypes.toOllirType(symbol.getType());
+            code.append("    .field public ").append(fieldName).append(".").append(fieldType).append(END_STMT);
+        }
         code.append(NL);
+
+        // Construtor da classe
         code.append(buildConstructor());
         code.append(NL);
+
+        // Métodos da classe
         for (var child : node.getChildren(METHOD_DECL)) {
             var result = visit(child);
             code.append(result);
         }
+
         code.append(R_BRACKET);
         return code.toString();
     }
