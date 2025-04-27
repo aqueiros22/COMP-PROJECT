@@ -36,6 +36,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit("BinaryExpr", this::visitBinExpr);
         addVisit("Integer", this::visitInteger);
         addVisit("Length", this::visitLength);
+        addVisit("ArrayAccess", this::visitArrayAccess);
         
         setDefaultVisit(this::defaultVisit);
     }
@@ -76,10 +77,16 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             resOllirType = ollirTypes.toOllirType(resType);
         }
         
-        // For direct use in if statements, just return the expression without temp variable
-        String code = lhs.getCode() + " " + op + "." + resOllirType + " " + rhs.getCode();
+        // Generate a temporary variable to store the result
+        String tempVar = "tmp" + (Math.abs(node.hashCode()) % 1000);
         
-        return new OllirExprResult(code);
+        computation.append(tempVar).append(".").append(resOllirType)
+            .append(" :=.").append(resOllirType).append(" ")
+            .append(lhs.getCode()).append(" ")
+            .append(op).append(".").append(resOllirType).append(" ")
+            .append(rhs.getCode()).append(";\n");
+        
+        return new OllirExprResult(tempVar + "." + resOllirType, computation.toString());
     }
 
 
@@ -110,6 +117,35 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             .append(").i32;\n");
         
         return new OllirExprResult(tempVar + ".i32", computation.toString());
+    }
+
+    private OllirExprResult visitArrayAccess(JmmNode node, Void unused) {
+        // Get the array object and index
+        JmmNode arrayNode = node.getChild(0);
+        JmmNode indexNode = node.getChild(1);
+        
+        // Visit array and index to get their OLLIR representations
+        OllirExprResult arrayResult = visit(arrayNode);
+        OllirExprResult indexResult = visit(indexNode);
+        
+        StringBuilder computation = new StringBuilder();
+        computation.append(arrayResult.getComputation());
+        computation.append(indexResult.getComputation());
+        
+        // Generate a temporary variable for the array access result
+        String tempVar = "tmp" + (Math.abs(node.hashCode()) % 1000);
+        
+        // Determine the element type (remove array part from array type)
+        String arrayType = arrayResult.getCode();
+        String elementType = "i32"; // Default to i32 for int arrays
+        
+        computation.append(tempVar).append(".").append(elementType)
+            .append(" :=.").append(elementType).append(" ")
+            .append(arrayResult.getCode()).append("[")
+            .append(indexResult.getCode()).append("].")
+            .append(elementType).append(";\n");
+        
+        return new OllirExprResult(tempVar + "." + elementType, computation.toString());
     }
 
     /**
