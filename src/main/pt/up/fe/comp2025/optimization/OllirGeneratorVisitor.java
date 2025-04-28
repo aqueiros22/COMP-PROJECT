@@ -50,7 +50,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(IMPORT_DECL.toString(), this::visitImport);
         addVisit("ReturnStmt", this::visitReturn);
         addVisit("If", this::visitIfStmt);
-        addVisit("WhileStmt", this::visitWhileStmt);
+        addVisit("While", this::visitWhileStmt);
         addVisit("AssignStmt", this::visitAssignStmt);
         addVisit("ExprStmt", this::visitExprStmt);
         addVisit("Length", this::visitLength);
