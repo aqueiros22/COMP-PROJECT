@@ -35,6 +35,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit("Var", this::visitVarRef);
         addVisit("BinaryExpr", this::visitBinExpr);
         addVisit("Integer", this::visitInteger);
+        addVisit("Boolean", this::visitBoolean);
         addVisit("Length", this::visitLength);
         addVisit("ArrayAccess", this::visitArrayAccess);
         
@@ -55,72 +56,155 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
 
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {
-        var lhs = visit(node.getChild(0));
-        var rhs = visit(node.getChild(1));
-
-        StringBuilder computation = new StringBuilder();
-
-        computation.append(lhs.getComputation());
-        computation.append(rhs.getComputation());
-
-        // Determine the result type based on the operation
         String op = node.get("op");
-        String resOllirType;
         
-        // Comparison and logical operators return boolean
-        if (op.equals("<") || op.equals("<=") || op.equals(">") || op.equals(">=") || 
-            op.equals("==") || op.equals("!=") || op.equals("&&") || op.equals("||")) {
-            resOllirType = "bool";
-        } else {
-            // Arithmetic operators return the same type as operands
-            Type resType = types.getExprType(node);
-            resOllirType = ollirTypes.toOllirType(resType);
+        // Special handling for logical AND
+        if (op.equals("&&")) {
+            return handleLogicalAnd(node);
         }
         
-        // Generate a temporary variable to store the result
-        String tempVar = "tmp" + (Math.abs(node.hashCode()) % 1000);
+        // For other binary operations
+        JmmNode leftNode = node.getChild(0);
+        JmmNode rightNode = node.getChild(1);
         
-        computation.append(tempVar).append(".").append(resOllirType)
-            .append(" :=.").append(resOllirType).append(" ")
-            .append(lhs.getCode()).append(" ")
-            .append(op).append(".").append(resOllirType).append(" ")
-            .append(rhs.getCode()).append(";\n");
+        OllirExprResult leftResult = visit(leftNode);
+        OllirExprResult rightResult = visit(rightNode);
         
-        return new OllirExprResult(tempVar + "." + resOllirType, computation.toString());
+        StringBuilder computation = new StringBuilder();
+        computation.append(leftResult.getComputation());
+        computation.append(rightResult.getComputation());
+        
+        // Determine the result type
+        String resultType;
+        if (op.equals("<") || op.equals("<=") || op.equals(">") || op.equals(">=") || op.equals("&&")) {
+            resultType = "bool";
+        } else {
+            resultType = "i32"; // Default to i32 for arithmetic operations
+        }
+        
+        // Generate a temporary variable for the result
+        String tempVar = ollirTypes.nextTemp();
+        
+        computation.append(tempVar).append(".").append(resultType)
+            .append(" :=.").append(resultType).append(" ")
+            .append(leftResult.getCode()).append(" ")
+            .append(getOllirOp(op)).append(".").append(resultType).append(" ")
+            .append(rightResult.getCode()).append(";\n");
+        
+        return new OllirExprResult(tempVar + "." + resultType, computation.toString());
+    }
+    
+    private OllirExprResult handleLogicalAnd(JmmNode node) {
+        // Get left and right operands
+        JmmNode leftNode = node.getChild(0);
+        JmmNode rightNode = node.getChild(1);
+        
+        // Generate unique labels and temp variable
+        String tempVar = "andTmp" + ollirTypes.nextUniqueId();
+        String thenLabel = "then" + ollirTypes.nextUniqueId();
+        String endifLabel = "endif" + ollirTypes.nextUniqueId();
+        
+        StringBuilder computation = new StringBuilder();
+        
+        // Visit left operand
+        OllirExprResult leftResult = visit(leftNode);
+        computation.append(leftResult.getComputation());
+        
+        // Short-circuit evaluation
+        computation.append("if (").append(leftResult.getCode()).append(") goto ").append(thenLabel).append(";\n");
+        computation.append(tempVar).append(".bool :=.bool 0.bool;\n");
+        computation.append("goto ").append(endifLabel).append(";\n");
+        computation.append(thenLabel).append(":\n\n");
+        
+        // Visit right operand
+        OllirExprResult rightResult = visit(rightNode);
+        computation.append(rightResult.getComputation());
+        
+        // Set result based on right operand
+        computation.append(tempVar).append(".bool :=.bool ").append(rightResult.getCode()).append(";\n");
+        computation.append(endifLabel).append(":\n");
+        
+        return new OllirExprResult(tempVar + ".bool", computation.toString());
     }
 
+    private String getOllirOp(String op) {
+        return switch (op) {
+            case "+" -> "+";
+            case "-" -> "-";
+            case "*" -> "*";
+            case "/" -> "/";
+            case "<" -> "<";
+            case "<=" -> "<=";
+            case ">" -> ">";
+            case ">=" -> ">=";
+            case "&&" -> "&&";
+            default -> op;
+        };
+    }
 
     private OllirExprResult visitVarRef(JmmNode node, Void unused) {
-        var id = node.get("name");
-        Type type = types.getExprType(node);
-        String ollirType = ollirTypes.toOllirType(type);
-
-        // Format variable reference with correct type
-        String code = id + "." + ollirType;
-
-        return new OllirExprResult(code);
+        String varName = node.get("name");
+        
+        // Determine the type of the variable
+        String typeString = "i32"; // Default to i32
+        
+        // Check if it's a local variable
+        for (var localVar : table.getLocalVariables(getCurrentMethod(node))) {
+            if (localVar.getName().equals(varName)) {
+                typeString = ollirTypes.toOllirType(localVar.getType());
+                break;
+            }
+        }
+        
+        // If not found in locals, check parameters
+        for (var param : table.getParameters(getCurrentMethod(node))) {
+            if (param.getName().equals(varName)) {
+                typeString = ollirTypes.toOllirType(param.getType());
+                break;
+            }
+        }
+        
+        // If still not found, check fields
+        for (var field : table.getFields()) {
+            if (field.getName().equals(varName)) {
+                typeString = ollirTypes.toOllirType(field.getType());
+                break;
+            }
+        }
+        
+        return new OllirExprResult(varName + "." + typeString);
+    }
+    
+    private String getCurrentMethod(JmmNode node) {
+        JmmNode current = node;
+        while (current != null && !current.getKind().equals("METHOD_DECL")) {
+            current = current.getParent();
+        }
+        
+        return current != null ? current.get("name") : "main";
     }
 
     private OllirExprResult visitLength(JmmNode node, Void unused) {
-        // Get the array object
         JmmNode arrayNode = node.getChild(0);
+        
+        // Visit array to get its OLLIR representation
         OllirExprResult arrayResult = visit(arrayNode);
         
         StringBuilder computation = new StringBuilder();
         computation.append(arrayResult.getComputation());
         
-        // Generate a temporary variable to store the length result
-        String tempVar = "tmp" + (Math.abs(node.hashCode()) % 1000);
+        // Generate a temporary variable for the length result
+        String tempVar = ollirTypes.nextTemp();
         
-        computation.append(tempVar).append(".i32 :=.i32 arraylength(")
-            .append(arrayResult.getCode())
-            .append(").i32;\n");
+        computation.append(tempVar).append(".i32")
+            .append(" :=.i32 ")
+            .append("arraylength(").append(arrayResult.getCode()).append(").i32")
+            .append(";\n");
         
         return new OllirExprResult(tempVar + ".i32", computation.toString());
     }
 
     private OllirExprResult visitArrayAccess(JmmNode node, Void unused) {
-        // Get the array object and index
         JmmNode arrayNode = node.getChild(0);
         JmmNode indexNode = node.getChild(1);
         
@@ -133,7 +217,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         computation.append(indexResult.getComputation());
         
         // Generate a temporary variable for the array access result
-        String tempVar = "tmp" + (Math.abs(node.hashCode()) % 1000);
+        String tempVar = ollirTypes.nextTemp();
         
         // Determine the element type (remove array part from array type)
         String arrayType = arrayResult.getCode();
@@ -146,6 +230,13 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             .append(elementType).append(";\n");
         
         return new OllirExprResult(tempVar + "." + elementType, computation.toString());
+    }
+
+    private OllirExprResult visitBoolean(JmmNode node, Void unused) {
+        String value = node.get("value");
+        // Convert "true" to 1 and "false" to 0 for OLLIR
+        String boolValue = value.equals("true") ? "1" : "0";
+        return new OllirExprResult(boolValue + ".bool", "");
     }
 
     /**
@@ -172,5 +263,4 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
         return OllirExprResult.EMPTY;
     }
-
 }

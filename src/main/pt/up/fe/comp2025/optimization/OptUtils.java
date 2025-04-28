@@ -13,12 +13,11 @@ import static pt.up.fe.comp2025.ast.Kind.TYPE;
  */
 public class OptUtils {
 
-
     private final AccumulatorMap<String> temporaries;
     private final AccumulatorMap<String> labels;
+    private int uniqueIdCounter = 0;
 
     private final TypeUtils types;
-
 
     public OptUtils(TypeUtils types) {
         this.types = types;
@@ -26,17 +25,13 @@ public class OptUtils {
         this.labels = new AccumulatorMap<>();
     }
 
-
     public String nextTemp() {
-
         return nextTemp("tmp");
     }
 
     public String nextTemp(String prefix) {
-
         // Subtract 1 because the base is 1
         var nextTempNum = temporaries.add(prefix) - 1;
-
         return prefix + nextTempNum;
     }
     
@@ -44,16 +39,20 @@ public class OptUtils {
         var nextLabelNum = labels.add(prefix) - 1;
         return prefix + nextLabelNum;
     }
-
+    
+    public int nextUniqueId() {
+        return uniqueIdCounter++;
+    }
 
     public String toOllirType(JmmNode typeNode) {
-
         TYPE.checkOrThrow(typeNode);
-
         return toOllirType(types.convertType(typeNode));
     }
 
     public String toOllirType(Type type) {
+        if (type.isArray()) {
+            return "array." + toOllirType(type.getName());
+        }
         return toOllirType(type.getName());
     }
 
@@ -64,9 +63,7 @@ public class OptUtils {
             case "boolean" -> "bool";
             case "void" -> "V";
             case "String" -> "String";
-            case "array" -> "array.i32";
-            default -> throw new NotImplementedException("Type not implemented: " + typeName);
+            default -> typeName; // For custom types, use the name directly
         };
     }
-
 }
