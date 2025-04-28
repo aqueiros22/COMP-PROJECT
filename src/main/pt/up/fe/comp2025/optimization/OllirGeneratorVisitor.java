@@ -63,33 +63,8 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         
         setDefaultVisit(this::defaultVisit);
     }
-    private String visitType(JmmNode node, Void unused) {
-        var typeName = node.get("name");
-        var isArray = node.getBoolean("isArray", false);
-        if (isArray) {
-            return "array." + typeName;
-        }
-        return typeName;
-    }
 
 
-    private String visitImportDecl(JmmNode node, Void unused) {
-        StringBuilder importName = new StringBuilder("import ");
-        String name = node.get("name");
-        if (name != null) {
-            name = name.replaceAll("[\\[\\]]", "");
-            importName.append(name);
-        } else {
-            String id = node.get("ID");
-            if (id != null) {
-                importName.append(id);
-            } else {
-                System.err.println("Warning: Could not find import name in node: " + node);
-            }
-        }
-        importName.append(";\n");
-        return importName.toString();
-    }
     private String visitMethodDecl(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
 

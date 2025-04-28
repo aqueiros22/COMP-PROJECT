@@ -38,6 +38,8 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit("Boolean", this::visitBoolean);
         addVisit("Length", this::visitLength);
         addVisit("ArrayAccess", this::visitArrayAccess);
+        addVisit("NewIntArray", this::visitNewIntArray);
+
         
         setDefaultVisit(this::defaultVisit);
     }
@@ -52,6 +54,23 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
                       
         String code = value + "." + ollirIntType;
         return new OllirExprResult(code);
+    }
+    private OllirExprResult visitNewIntArray(JmmNode node, Void unused) {
+        // 1) processar a expressão do tamanho
+        OllirExprResult sizeRes = visit(node.getChild(0));
+        // 2) criar um tmp onde guardar a nova array
+        String tmp = ollirTypes.nextTemp();
+
+        // 3) juntar a computação
+        StringBuilder comp = new StringBuilder();
+        comp.append(sizeRes.getComputation());
+        comp.append(tmp)
+                .append(".array.i32 :=.array.i32 new(array, ")
+                .append(sizeRes.getCode())
+                .append(").array.i32;\n");
+
+        // 4) retornar o código e o nome do tmp
+        return new OllirExprResult(tmp + ".array.i32", comp.toString());
     }
 
 
