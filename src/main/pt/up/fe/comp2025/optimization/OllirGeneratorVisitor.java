@@ -59,6 +59,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit("ScopeStmt", this::visitScopeStmt);
         addVisit("Block", this::visitBlock);
         addVisit("MethodCall", this::visitMethodCall);
+
         
         setDefaultVisit(this::defaultVisit);
     }
@@ -70,6 +71,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         }
         return typeName;
     }
+
 
     private String visitImportDecl(JmmNode node, Void unused) {
         StringBuilder importName = new StringBuilder("import ");

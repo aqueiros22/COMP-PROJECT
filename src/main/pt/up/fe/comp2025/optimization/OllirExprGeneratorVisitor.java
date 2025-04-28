@@ -142,47 +142,68 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         };
     }
 
-    private OllirExprResult visitVarRef(JmmNode node, Void unused) {
-        String varName = node.get("name");
-        
-        // Determine the type of the variable
-        String typeString = "i32"; // Default to i32
-        
-        // Check if it's a local variable
-        for (var localVar : table.getLocalVariables(getCurrentMethod(node))) {
-            if (localVar.getName().equals(varName)) {
-                typeString = ollirTypes.toOllirType(localVar.getType());
-                break;
+        private OllirExprResult visitVarRef(JmmNode node, Void unused) {
+            String varName = node.get("name");
+            // 1) tipo por omissão
+            String typeString = "i32";
+
+            // 2) saber em que método estamos
+            String methodName = getCurrentMethod(node);
+
+            // 3) tentar variáveis locais (null‐safe)
+            var locals = table.getLocalVariables(methodName);
+            if (locals != null) {
+                for (var localVar : locals) {
+                    if (localVar.getName().equals(varName)) {
+                        typeString = ollirTypes.toOllirType(localVar.getType());
+                        return new OllirExprResult(varName + "." + typeString);
+                    }
+                }
             }
-        }
-        
-        // If not found in locals, check parameters
-        for (var param : table.getParameters(getCurrentMethod(node))) {
-            if (param.getName().equals(varName)) {
-                typeString = ollirTypes.toOllirType(param.getType());
-                break;
+
+            // 4) tentar parâmetros (null‐safe)
+            var params = table.getParameters(methodName);
+            if (params != null) {
+                for (var param : params) {
+                    if (param.getName().equals(varName)) {
+                        typeString = ollirTypes.toOllirType(param.getType());
+                        return new OllirExprResult(varName + "." + typeString);
+                    }
+                }
             }
-        }
-        
-        // If still not found, check fields
-        for (var field : table.getFields()) {
-            if (field.getName().equals(varName)) {
-                typeString = ollirTypes.toOllirType(field.getType());
-                break;
+
+            // 5) tentar campos da classe
+            for (var field : table.getFields()) {
+                if (field.getName().equals(varName)) {
+                    typeString = ollirTypes.toOllirType(field.getType());
+                    break;
+                }
             }
+
+            // 6) fallback
+            return new OllirExprResult(varName + "." + typeString);
         }
-        
-        return new OllirExprResult(varName + "." + typeString);
-    }
-    
-    private String getCurrentMethod(JmmNode node) {
-        JmmNode current = node;
-        while (current != null && !current.getKind().equals("METHOD_DECL")) {
-            current = current.getParent();
+
+        /**
+         * Sobe na árvore até encontrar o nó de declaração de método
+         * (o Kind correto é METHOD_DECL.toString() == "MethodDecl").
+         */
+        private String getCurrentMethod(JmmNode node) {
+            JmmNode curr = node;
+            String methodKind = METHOD_DECL.toString(); // normalmente "MethodDecl"
+            while (curr != null) {
+                // Depura para veres o que vem aqui:
+                System.out.println("[DEBUG getCurrentMethod] visiting kind = " + curr.getKind());
+                if (curr.getKind().equals(methodKind)) {
+                    String name = curr.get("name");
+                    System.out.println("[DEBUG getCurrentMethod] found method = " + name);
+                    return name;
+                }
+                curr = curr.getParent();
+            }
+            System.out.println("[DEBUG getCurrentMethod] nenhum método encontrado, a definir 'main'");
+            return "main";
         }
-        
-        return current != null ? current.get("name") : "main";
-    }
 
     private OllirExprResult visitLength(JmmNode node, Void unused) {
         JmmNode arrayNode = node.getChild(0);
