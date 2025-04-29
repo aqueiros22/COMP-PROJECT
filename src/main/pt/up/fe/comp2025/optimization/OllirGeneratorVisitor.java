@@ -444,7 +444,16 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 if (field.getName().equals(varName)) {
                     typeString = ollirTypes.toOllirType(field.getType());
                     found = true;
-                    break;
+                    
+                    // Format: putfield(this, varName.type, rhsValue.type).V;
+                    code.append("putfield(this, ")
+                        .append(varName).append(".").append(typeString)
+                        .append(", ")
+                        .append(rhsResult.getCode())
+                        .append(").V")
+                        .append(END_STMT);
+                        
+                    return code.toString();
                 }
             }
         }
@@ -493,6 +502,13 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         }
         code.append(L_BRACKET);
         code.append(NL);
+        
+        // Add field declarations
+        for (var field : table.getFields()) {
+            String fieldType = ollirTypes.toOllirType(field.getType());
+            code.append(".field ").append(field.getName()).append(".").append(fieldType).append(END_STMT);
+        }
+        
         code.append(NL);
         code.append(buildConstructor());
         code.append(NL);

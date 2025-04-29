@@ -195,7 +195,13 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             for (var field : table.getFields()) {
                 if (field.getName().equals(varName)) {
                     typeString = ollirTypes.toOllirType(field.getType());
-                    break;
+                    
+                    // Generate a temporary variable for storing the field value
+                    String tempVar = ollirTypes.nextTemp();
+                    String computation = tempVar + "." + typeString + " :=." + typeString + 
+                        " getfield(this, " + varName + "." + typeString + ")." + typeString + ";\n";
+                    
+                    return new OllirExprResult(tempVar + "." + typeString, computation);
                 }
             }
 
