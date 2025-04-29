@@ -31,8 +31,14 @@ public class JmmOptimizationImpl implements JmmOptimization {
     public JmmSemanticsResult optimize(JmmSemanticsResult semanticsResult) {
 
         if (CompilerConfig.getOptimize(semanticsResult.getConfig())) {
+            // Apply constant propagation first
             new ConstantPropagation().visit(semanticsResult.getRootNode(), null);
+            
+            // Apply constant folding after propagation
             new ConstantFolding().visit(semanticsResult.getRootNode(), null);
+            
+            // Apply a second pass of constant propagation to handle any values derived from folding
+            new ConstantPropagation().visit(semanticsResult.getRootNode(), null);
         }
 
         return semanticsResult;
@@ -40,11 +46,7 @@ public class JmmOptimizationImpl implements JmmOptimization {
 
     @Override
     public OllirResult optimize(OllirResult ollirResult) {
-
-        //TODO: Do your OLLIR-based optimizations here
-
+        // OLLIR-based optimizations would go here
         return ollirResult;
     }
-
-
 }

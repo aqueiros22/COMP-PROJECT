@@ -24,41 +24,104 @@ public class ConstantFolding extends AJmmVisitor<Void, Void> {
     }
 
     private Void visitBinaryExpr(JmmNode node, Void unused) {
-        // Visita os filhos primeiro (bottom-up)
+        // Visit children first (bottom-up)
         visit(node.getChild(0));
         visit(node.getChild(1));
 
-        // Recolhe os filhos *após* possível substituição
+        // Get the children after possible substitution
         JmmNode left = node.getChild(0);
         JmmNode right = node.getChild(1);
+        String op = node.get("op");
 
-        Integer leftVal = getConstValue(left);
-        Integer rightVal = getConstValue(right);
-
-        if ("&&".equals(node.get("op"))) {
-            Boolean leftBool = getBooleanValue(left);
-            Boolean rightBool = getBooleanValue(right);
-            if (leftBool != null && rightBool != null) {
-                boolean result = leftBool && rightBool;
-                JmmNode newNode = new JmmNodeImpl(List.of("Boolean"));
-                newNode.put("value", String.valueOf(result));
-                node.replace(newNode);
-            }
-        } else if (leftVal != null && rightVal != null) {
-            String op = node.get("op");
-            int result = switch (op) {
-                case "+" -> leftVal + rightVal;
-                case "-" -> leftVal - rightVal;
-                case "*" -> leftVal * rightVal;
-                case "/" -> rightVal != 0 ? leftVal / rightVal : leftVal;
-                default -> leftVal;
-            };
-            JmmNode newNode = new JmmNodeImpl(List.of("Integer"));
-            newNode.put("value", String.valueOf(result));
-            node.replace(newNode);
+        // Handle boolean operations
+        if ("&&".equals(op) || "||".equals(op) || "<".equals(op) || ">".equals(op) || "==".equals(op)) {
+            handleBooleanOperation(node, left, right, op);
+        } 
+        // Handle arithmetic operations
+        else if ("+".equals(op) || "-".equals(op) || "*".equals(op) || "/".equals(op)) {
+            handleArithmeticOperation(node, left, right, op);
         }
 
         return null;
+    }
+
+    private void handleBooleanOperation(JmmNode node, JmmNode left, JmmNode right, String op) {
+        if ("&&".equals(op)) {
+            Boolean leftBool = getBooleanValue(left);
+            Boolean rightBool = getBooleanValue(right);
+            
+            if (leftBool != null && rightBool != null) {
+                boolean result = leftBool && rightBool;
+                replaceBooleanValue(node, result);
+            }
+        } else if ("||".equals(op)) {
+            Boolean leftBool = getBooleanValue(left);
+            Boolean rightBool = getBooleanValue(right);
+            
+            if (leftBool != null && rightBool != null) {
+                boolean result = leftBool || rightBool;
+                replaceBooleanValue(node, result);
+            }
+        } else {
+            // Comparison operations
+            Integer leftInt = getIntValue(left);
+            Integer rightInt = getIntValue(right);
+            
+            if (leftInt != null && rightInt != null) {
+                boolean result = false;
+                switch (op) {
+                    case "<":
+                        result = leftInt < rightInt;
+                        break;
+                    case ">":
+                        result = leftInt > rightInt;
+                        break;
+                    case "==":
+                        result = leftInt.equals(rightInt);
+                        break;
+                }
+                replaceBooleanValue(node, result);
+            }
+        }
+    }
+
+    private void handleArithmeticOperation(JmmNode node, JmmNode left, JmmNode right, String op) {
+        Integer leftVal = getIntValue(left);
+        Integer rightVal = getIntValue(right);
+        
+        if (leftVal != null && rightVal != null) {
+            int result;
+            switch (op) {
+                case "+":
+                    result = leftVal + rightVal;
+                    break;
+                case "-":
+                    result = leftVal - rightVal;
+                    break;
+                case "*":
+                    result = leftVal * rightVal;
+                    break;
+                case "/":
+                    // Prevent division by zero
+                    result = rightVal != 0 ? leftVal / rightVal : leftVal;
+                    break;
+                default:
+                    return; // Unknown operator
+            }
+            replaceIntValue(node, result);
+        }
+    }
+
+    private void replaceBooleanValue(JmmNode node, boolean value) {
+        JmmNode newNode = new JmmNodeImpl(List.of("Boolean"));
+        newNode.put("value", String.valueOf(value));
+        node.replace(newNode);
+    }
+
+    private void replaceIntValue(JmmNode node, int value) {
+        JmmNode newNode = new JmmNodeImpl(List.of("Integer"));
+        newNode.put("value", String.valueOf(value));
+        node.replace(newNode);
     }
 
     private Boolean getBooleanValue(JmmNode node) {
@@ -68,10 +131,10 @@ public class ConstantFolding extends AJmmVisitor<Void, Void> {
         return null;
     }
 
-    private Integer getConstValue(JmmNode node) {
-        return switch (node.getKind()) {
-            case "Integer" -> Integer.parseInt(node.get("value"));
-            default -> null;
-        };
+    private Integer getIntValue(JmmNode node) {
+        if ("Integer".equals(node.getKind())) {
+            return Integer.parseInt(node.get("value"));
+        }
+        return null;
     }
 }
