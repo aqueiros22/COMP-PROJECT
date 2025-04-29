@@ -32,8 +32,7 @@ public class JmmOptimizationImpl implements JmmOptimization {
 
         if (CompilerConfig.getOptimize(semanticsResult.getConfig())) {
             new ConstantPropagation().visit(semanticsResult.getRootNode(), null);
-            System.out.println("AST após a otimização de propagação de constantes:");
-            System.out.println(semanticsResult); // Exibe a árvore depois da otimização
+            new ConstantFolding().visit(semanticsResult.getRootNode(), null);
         }
 
         return semanticsResult;

@@ -223,39 +223,36 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     private String visitWhileStmt(JmmNode node, Void unused) {
         var condition = exprVisitor.visit(node.getChild(0));
-        
+
         // Generate unique labels for this while statement
-        String loopLabel = ollirTypes.nextLabel("loop");
-        String endLabel = ollirTypes.nextLabel("endloop");
-        
+        String loopLabel = ollirTypes.nextLabel("while");
+        String endLabel = ollirTypes.nextLabel("endif");
+
         StringBuilder code = new StringBuilder();
-        
-        // Add the loop label
+
+        // Add the while loop start label
         code.append(loopLabel).append(":").append(NL);
-        
-        // Add any computation needed for the condition
+
+        // Add the condition computation
         code.append(condition.getComputation());
-        
-        // Generate the condition check and conditional branch
-        code.append("if (").append(condition.getCode()).append(") goto ").append(loopLabel).append("_body;").append(NL);
-        
-        // Add goto to exit the loop when condition is false
-        code.append("goto ").append(endLabel).append(";").append(NL);
-        
-        // Generate the loop body with its label
-        code.append(loopLabel).append("_body:").append(NL);
+
+        // Generate the negated condition branch
+        code.append("if (!.bool ").append(condition.getCode()).append(") goto ").append(endLabel).append(";").append(NL);
+
+        // Generate loop body
         JmmNode body = node.getChild(1);
         String bodyCode = visit(body);
         code.append(bodyCode);
-        
-        // Jump back to the condition check
+
+        // Jump back to the start of the loop
         code.append("goto ").append(loopLabel).append(";").append(NL);
-        
-        // Add the end label
+
+        // End of while loop
         code.append(endLabel).append(":").append(NL);
-        
+
         return code.toString();
     }
+
 
     private String visitMethodCall(JmmNode node, Void unused) {
         // Use the expression visitor to handle method calls
