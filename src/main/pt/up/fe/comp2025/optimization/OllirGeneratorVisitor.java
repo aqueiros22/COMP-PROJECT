@@ -442,6 +442,13 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         // This handles expression statements like method calls
         if (node.getNumChildren() > 0) {
             JmmNode expr = node.getChild(0);
+            
+            // Special handling for method calls - we need to keep them in the OLLIR output
+            if (expr.getKind().equals("MethodCall")) {
+                OllirExprResult result = exprVisitor.visit(expr);
+                return result.getComputation();
+            }
+            
             return visit(expr);
         }
         return "";

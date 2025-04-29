@@ -358,24 +358,41 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             }
         }
         
-        // Generate a temporary variable for the result
-        String tempVar = ollirTypes.nextTemp();
-        
         // Build the method call
         String invokeType = isStatic ? "invokestatic" : "invokevirtual";
-        
-        computation.append(tempVar).append(".").append(objectType)
-            .append(" :=.").append(objectType).append(" ")
-            .append(invokeType).append("(")
-            .append(isStatic ? objectNode.get("name") : objectResult.getCode())
-            .append(", \"").append(methodName).append("\"");
+        String callInstruction = invokeType + "(" + 
+                                (isStatic ? objectNode.get("name") : objectResult.getCode()) + 
+                                ", \"" + methodName + "\"";
         
         // Add arguments
         if (node.getNumChildren() > 1) {
-            computation.append(", ").append(argsCode);
+            callInstruction += ", " + argsCode;
         }
         
-        computation.append(").").append(objectType).append(";\n");
+        callInstruction += ")." + objectType;
+        
+        // For ExprStmt, return just the call without assignment
+        if (node.getParent() != null && node.getParent().getKind().equals("ExprStmt")) {
+            computation.append(invokeType).append("(")
+                .append(isStatic ? objectNode.get("name") : objectResult.getCode())
+                .append(", \"").append(methodName).append("\"");
+            
+            // Add arguments
+            if (node.getNumChildren() > 1) {
+                computation.append(", ").append(argsCode);
+            }
+            
+            computation.append(").").append(objectType).append(";\n");
+            
+            return new OllirExprResult(callInstruction, computation.toString());
+        }
+        
+        // Otherwise create a temp variable for the result
+        String tempVar = ollirTypes.nextTemp();
+        
+        computation.append(tempVar).append(".").append(objectType)
+            .append(" :=.").append(objectType).append(" ")
+            .append(callInstruction).append(";\n");
         
         return new OllirExprResult(tempVar + "." + objectType, computation.toString());
     }
