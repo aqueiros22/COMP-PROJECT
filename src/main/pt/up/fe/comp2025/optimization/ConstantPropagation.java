@@ -24,6 +24,11 @@ public class ConstantPropagation extends AJmmVisitor<Void, Void> {
         addVisit("While", this::visitWhile);
         setDefaultVisit(this::defaultVisit);
     }
+    private boolean changed = false;
+
+    public boolean didChange() {
+        return changed;
+    }
 
     private Void defaultVisit(JmmNode node, Void unused) {
         for (JmmNode child : node.getChildren()) {
@@ -62,6 +67,7 @@ public class ConstantPropagation extends AJmmVisitor<Void, Void> {
             JmmNode newNode = new JmmNodeImpl(List.of("Integer"));
             newNode.put("value", String.valueOf(constVal));
             node.replace(newNode);
+            changed = true;
         }
         return null;
     }

@@ -15,6 +15,11 @@ public class ConstantFolding extends AJmmVisitor<Void, Void> {
         addVisit("BinaryExpr", this::visitBinaryExpr);
         setDefaultVisit(this::defaultVisit);
     }
+    private boolean changed = false;
+
+    public boolean didChange() {
+        return changed;
+    }
 
     private Void defaultVisit(JmmNode node, Void unused) {
         for (JmmNode child : node.getChildren()) {
@@ -116,12 +121,14 @@ public class ConstantFolding extends AJmmVisitor<Void, Void> {
         JmmNode newNode = new JmmNodeImpl(List.of("Boolean"));
         newNode.put("value", String.valueOf(value));
         node.replace(newNode);
+        changed = true;
     }
 
     private void replaceIntValue(JmmNode node, int value) {
         JmmNode newNode = new JmmNodeImpl(List.of("Integer"));
         newNode.put("value", String.valueOf(value));
         node.replace(newNode);
+        changed = true;
     }
 
     private Boolean getBooleanValue(JmmNode node) {

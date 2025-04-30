@@ -29,16 +29,18 @@ public class JmmOptimizationImpl implements JmmOptimization {
 
     @Override
     public JmmSemanticsResult optimize(JmmSemanticsResult semanticsResult) {
-
         if (CompilerConfig.getOptimize(semanticsResult.getConfig())) {
-            // Apply constant propagation first
-            new ConstantPropagation().visit(semanticsResult.getRootNode(), null);
-            
-            // Apply constant folding after propagation
-            new ConstantFolding().visit(semanticsResult.getRootNode(), null);
-            
-            // Apply a second pass of constant propagation to handle any values derived from folding
-            new ConstantPropagation().visit(semanticsResult.getRootNode(), null);
+            boolean changed;
+            do {
+                ConstantPropagation cp = new ConstantPropagation();
+                cp.visit(semanticsResult.getRootNode(), null);
+
+                ConstantFolding cf = new ConstantFolding();
+                cf.visit(semanticsResult.getRootNode(), null);
+
+                // Check if either optimization made changes
+                changed = cp.didChange() || cf.didChange();
+            } while (changed);
         }
 
         return semanticsResult;
