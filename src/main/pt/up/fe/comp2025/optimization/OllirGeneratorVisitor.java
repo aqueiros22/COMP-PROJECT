@@ -75,6 +75,13 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         // Set the current method for use in other visitor methods
         this.currentMethod = name;
         
+        // Check if this method has varargs
+        boolean hasVarargs = false;
+        var parameters = table.getParameters(currentMethod);
+        if (!parameters.isEmpty()) {
+            hasVarargs = parameters.get(parameters.size() - 1).getType().isArray();
+        }
+        
         // Special case for main method - use "public static" order
         if (name.equals("main") && isStatic && isPublic) {
             code.append(".method public static ");
@@ -86,10 +93,18 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             if (isPublic) {
                 code.append("public ");
             }
+            // Add the varargs keyword if this is a varargs method
+            if (hasVarargs) {
+                code.append("varargs ");
+            }
         }
 
-        // Name already retrieved above
-        code.append(name);
+        // Name already retrieved above - add quotes for varargs methods
+        if (hasVarargs) {
+            code.append("\"").append(name).append("\"");
+        } else {
+            code.append(name);
+        }
 
         var paramsCode = node.getChildren(PARAM).stream()
                 .map(this::visit)
@@ -383,10 +398,19 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     private String visitParam(JmmNode node, Void unused) {
         var typeNode = node.getChildren(TYPE).get(0);
-        var typeCode = ollirTypes.toOllirType(typeNode);
+        boolean isArray = typeNode.getBoolean("isArray", false);
+        
+        String typeCode;
+        if (isArray) {
+            // For array types, use the array.type format
+            String baseType = ollirTypes.toOllirType(new Type(typeNode.get("name"), false));
+            typeCode = "array." + baseType;
+        } else {
+            typeCode = ollirTypes.toOllirType(typeNode);
+        }
+        
         var id = node.get("name");
-        // Format parameter with a single dot
-        return id + "." + typeCode.replace(".", ""); 
+        return id + "." + typeCode; 
     }
 
 

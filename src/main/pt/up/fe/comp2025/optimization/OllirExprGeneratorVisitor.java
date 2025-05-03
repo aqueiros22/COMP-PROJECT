@@ -168,6 +168,11 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             // 1) tipo por omissão
             String typeString = "i32";
 
+            // Special handling for 'this'
+            if (varName.equals("this")) {
+                return new OllirExprResult("this." + table.getClassName());
+            }
+
             // 2) saber em que método estamos
             String methodName = getCurrentMethod(node);
 
@@ -201,7 +206,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
                     // Generate a temporary variable for storing the field value
                     String tempVar = ollirTypes.nextTemp();
                     String computation = tempVar + "." + typeString + " :=." + typeString + 
-                        " getfield(this, " + varName + "." + typeString + ")." + typeString + ";\n";
+                        " getfield(this." + table.getClassName() + ", " + varName + "." + typeString + ")." + typeString + ";\n";
                     
                     return new OllirExprResult(tempVar + "." + typeString, computation);
                 }
@@ -317,6 +322,156 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         
         StringBuilder computation = new StringBuilder(objectResult.getComputation());
         
+        // Check if this is a call to a varargs method
+        boolean isVarargsMethod = false;
+        String objectName = null;
+        if (objectNode.getKind().equals("Var")) {
+            objectName = objectNode.get("name");
+            
+            // Check if the method is in our class and has varargs
+            if ((objectName.equals("this") || objectName.equals(table.getClassName()))
+                    && table.getMethods().contains(methodName)) {
+                var parameters = table.getParameters(methodName);
+                if (!parameters.isEmpty() && parameters.get(parameters.size() - 1).getType().isArray()) {
+                    isVarargsMethod = true;
+                }
+            }
+        }
+        
+        // Determine if static or virtual call
+        boolean isStatic = false;
+        String objectType = "i32"; // Default to i32 instead of V
+        
+        if (objectNode.getKind().equals("Var")) {
+            String objName = objectNode.get("name");
+            // Check if the object is an import (likely a static call)
+            for (String importName : table.getImports()) {
+                if (importName.contains(objName)) {
+                    isStatic = true;
+                    break;
+                }
+            }
+            
+            // If not static, try to determine the return type for methods of our class
+            if (!isStatic && (objName.equals("this") || table.getClassName().equals(objName))) {
+                objectType = "V"; // Default to void
+                // Try to determine return type from class methods
+                for (String method : table.getMethods()) {
+                    if (method.equals(methodName)) {
+                        Type returnType = table.getReturnType(method);
+                        objectType = ollirTypes.toOllirType(returnType);
+                        break;
+                    }
+                }
+            } else if (!isStatic && !table.getImports().contains(objName)) {
+                // Try to determine return type from class methods
+                for (String method : table.getMethods()) {
+                    if (method.equals(methodName)) {
+                        Type returnType = table.getReturnType(method);
+                        objectType = ollirTypes.toOllirType(returnType);
+                        break;
+                    }
+                }
+            }
+        }
+        
+        // Fix the object reference for 'this' to include class name
+        String modifiedObjectCode = objectResult.getCode();
+        if (objectNode.getKind().equals("Var") && objectNode.get("name").equals("this")) {
+            // Replace 'this.V' with 'this.ClassName'
+            modifiedObjectCode = "this." + table.getClassName();
+        }
+        
+        // For varargs methods, we need to create an array with the arguments
+        if (isVarargsMethod) {
+            int paramCount = node.getNumChildren() - 1; // Exclude the object reference
+            int fixedParamCount = table.getParameters(methodName).size() - 1; // All except the last varargs parameter
+            
+            // Get the type of the varargs parameter
+            Type varargsType = table.getParameters(methodName).get(fixedParamCount).getType();
+            String elementType = varargsType.getName(); // This is the base type (without the array part)
+            String ollirElementType = ollirTypes.toOllirType(new Type(elementType, false));
+            
+            // For calls with varargs, we need to pass all the vararg parameters in an array
+            int varargsCount = paramCount - fixedParamCount;
+            
+            // Create a temporary array for the varargs parameters
+            String tempArrayVar = ollirTypes.nextTemp();
+            computation.append(tempArrayVar).append(".array.").append(ollirElementType)
+                     .append(" :=.array.").append(ollirElementType)
+                     .append(" new(array, ").append(varargsCount).append(".i32).array.")
+                     .append(ollirElementType).append(";\n");
+            
+            // Process the varargs arguments and add them to the array
+            for (int i = 0; i < varargsCount; i++) {
+                JmmNode argNode = node.getChild(i + fixedParamCount + 1);
+                OllirExprResult argResult = visit(argNode);
+                computation.append(argResult.getComputation());
+                
+                // Store the argument in the array
+                computation.append(tempArrayVar).append(".array.").append(ollirElementType)
+                          .append("[").append(i).append(".i32].").append(ollirElementType)
+                          .append(" :=.").append(ollirElementType).append(" ")
+                          .append(argResult.getCode()).append(";\n");
+            }
+            
+            // Build the argument string (fixed parameters + array for varargs)
+            StringBuilder argsCode = new StringBuilder();
+            
+            // Add fixed parameters first
+            for (int i = 1; i <= fixedParamCount; i++) {
+                if (i < node.getNumChildren()) {
+                    OllirExprResult argResult = visit(node.getChild(i));
+                    computation.append(argResult.getComputation());
+                    
+                    if (i > 1) {
+                        argsCode.append(", ");
+                    }
+                    argsCode.append(argResult.getCode());
+                }
+            }
+            
+            // Add the array as the last parameter
+            if (fixedParamCount > 0 && varargsCount > 0) {
+                argsCode.append(", ");
+            }
+            argsCode.append(tempArrayVar).append(".array.").append(ollirElementType);
+            
+            // Build the method call
+            String invokeType = isStatic ? "invokestatic" : "invokevirtual";
+            String callInstruction = invokeType + "(" + 
+                                    (isStatic ? objectNode.get("name") : modifiedObjectCode) + 
+                                    ", \"" + methodName + "\"";
+            
+            // Add the arguments
+            callInstruction += ", " + argsCode.toString();
+            callInstruction += ")." + objectType;
+            
+            // For ExprStmt, return just the call without assignment
+            if (node.getParent() != null && node.getParent().getKind().equals("ExprStmt")) {
+                computation.append(invokeType).append("(")
+                    .append(isStatic ? objectNode.get("name") : modifiedObjectCode)
+                    .append(", \"").append(methodName).append("\"");
+                
+                // Add arguments
+                computation.append(", ").append(argsCode);
+                
+                computation.append(").").append(objectType).append(";\n");
+                
+                return new OllirExprResult(callInstruction, computation.toString());
+            }
+            
+            // Otherwise create a temp variable for the result
+            String tempVar = ollirTypes.nextTemp();
+            
+            computation.append(tempVar).append(".").append(objectType)
+                .append(" :=.").append(objectType).append(" ")
+                .append(callInstruction).append(";\n");
+            
+            return new OllirExprResult(tempVar + "." + objectType, computation.toString());
+        }
+        
+        // Normal case (non-varargs method)
         // Process the arguments if any
         StringBuilder argsCode = new StringBuilder();
         for (int i = 1; i < node.getNumChildren(); i++) {
@@ -329,39 +484,10 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             argsCode.append(argResult.getCode());
         }
         
-        // Determine if static or virtual call
-        boolean isStatic = false;
-        String objectType = "i32"; // Default to i32 instead of V
-        
-        if (objectNode.getKind().equals("Var")) {
-            String objectName = objectNode.get("name");
-            // Check if the object is an import (likely a static call)
-            for (String importName : table.getImports()) {
-                if (importName.contains(objectName)) {
-                    isStatic = true;
-                    break;
-                }
-            }
-            
-            // If not static, try to determine the return type for methods of our class
-            if (!isStatic && table.getClassName().equals(objectName)) {
-                objectType = "V"; // Default to void
-            } else if (!isStatic && !table.getImports().contains(objectName)) {
-                // Try to determine return type from class methods
-                for (String method : table.getMethods()) {
-                    if (method.equals(methodName)) {
-                        Type returnType = table.getReturnType(method);
-                        objectType = ollirTypes.toOllirType(returnType);
-                        break;
-                    }
-                }
-            }
-        }
-        
         // Build the method call
         String invokeType = isStatic ? "invokestatic" : "invokevirtual";
         String callInstruction = invokeType + "(" + 
-                                (isStatic ? objectNode.get("name") : objectResult.getCode()) + 
+                                (isStatic ? objectNode.get("name") : modifiedObjectCode) + 
                                 ", \"" + methodName + "\"";
         
         // Add arguments
@@ -374,7 +500,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         // For ExprStmt, return just the call without assignment
         if (node.getParent() != null && node.getParent().getKind().equals("ExprStmt")) {
             computation.append(invokeType).append("(")
-                .append(isStatic ? objectNode.get("name") : objectResult.getCode())
+                .append(isStatic ? objectNode.get("name") : modifiedObjectCode)
                 .append(", \"").append(methodName).append("\"");
             
             // Add arguments
