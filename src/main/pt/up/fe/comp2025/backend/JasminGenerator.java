@@ -14,6 +14,8 @@ import pt.up.fe.comp.jmm.report.Report;
 import pt.up.fe.specs.util.classmap.FunctionClassMap;
 import pt.up.fe.specs.util.exceptions.NotImplementedException;
 import pt.up.fe.specs.util.utilities.StringLines;
+import org.specs.comp.ollir.inst.PutFieldInstruction;
+import org.specs.comp.ollir.inst.GetFieldInstruction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +61,8 @@ public class JasminGenerator {
         generators.put(Operand.class, this::generateOperand);
         generators.put(BinaryOpInstruction.class, this::generateBinaryOp);
         generators.put(ReturnInstruction.class, this::generateReturn);
+        generators.put(PutFieldInstruction.class, this::generatePutField);
+        generators.put(GetFieldInstruction.class, this::generateGetField);
     }
 
     private String apply(TreeNode node) {
@@ -236,6 +240,59 @@ public class JasminGenerator {
 
         // TODO: Hardcoded for int type, needs to be expanded
         code.append("ireturn").append(NL);
+
+        return code.toString();
+    }
+
+    private String generatePutField(PutFieldInstruction putField) {
+        var code = new StringBuilder();
+
+        // Load the object reference (usually 'this' for fields of the current class)
+        code.append(apply(putField.getOperands().get(0)));
+
+        // Load the value to be stored in the field
+        code.append(apply(putField.getOperands().get(1)));
+
+        // Get field name and type
+        var fieldName = putField.getField().getName();
+        var className = ollirResult.getOllirClass().getClassName();
+
+        // TODO: Use JasminUtils to get the correct type descriptor
+        // For now, hardcode to int
+        var fieldType = "I";
+
+        code.append("putfield ")
+            .append(className)
+            .append("/")
+            .append(fieldName)
+            .append(" ")
+            .append(fieldType)
+            .append(NL);
+
+        return code.toString();
+    }
+
+    private String generateGetField(GetFieldInstruction getField) {
+        var code = new StringBuilder();
+
+        // Load the object reference (usually 'this' for fields of the current class)
+        code.append(apply(getField.getOperands().get(0)));
+
+        // Get field name and type
+        var fieldName = getField.getField().getName();
+        var className = ollirResult.getOllirClass().getClassName();
+
+        // TODO: Use JasminUtils to get the correct type descriptor
+        // For now, hardcode to int
+        var fieldType = "I";
+
+        code.append("getfield ")
+            .append(className)
+            .append("/")
+            .append(fieldName)
+            .append(" ")
+            .append(fieldType)
+            .append(NL);
 
         return code.toString();
     }
