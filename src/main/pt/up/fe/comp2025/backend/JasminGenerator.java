@@ -16,6 +16,11 @@ import pt.up.fe.specs.util.exceptions.NotImplementedException;
 import pt.up.fe.specs.util.utilities.StringLines;
 import org.specs.comp.ollir.inst.PutFieldInstruction;
 import org.specs.comp.ollir.inst.GetFieldInstruction;
+import org.specs.comp.ollir.inst.NewInstruction;
+import org.specs.comp.ollir.inst.InvokeSpecialInstruction;
+import org.specs.comp.ollir.inst.InvokeVirtualInstruction;
+import org.specs.comp.ollir.inst.InvokeStaticInstruction;
+import org.specs.comp.ollir.inst.CallInstruction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +68,11 @@ public class JasminGenerator {
         generators.put(ReturnInstruction.class, this::generateReturn);
         generators.put(PutFieldInstruction.class, this::generatePutField);
         generators.put(GetFieldInstruction.class, this::generateGetField);
+        generators.put(NewInstruction.class, this::generateNew);
+        generators.put(InvokeSpecialInstruction.class, this::generateInvokeSpecial);
+        generators.put(InvokeVirtualInstruction.class, this::generateInvokeVirtual);
+        generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
+        generators.put(CallInstruction.class, this::generateCall);
     }
 
     private String apply(TreeNode node) {
@@ -292,6 +302,87 @@ public class JasminGenerator {
             .append(fieldName)
             .append(" ")
             .append(fieldType)
+            .append(NL);
+
+        return code.toString();
+    }
+
+    private String generateNew(NewInstruction newInst) {
+        var code = new StringBuilder();
+
+        // Get the name of the class to instantiate
+        var className = ollirResult.getOllirClass().getClassName();
+
+        code.append("new ")
+            .append(className)
+            .append(NL)
+            .append("dup")
+            .append(NL);
+
+        return code.toString();
+    }
+
+    private String generateInvokeSpecial(InvokeSpecialInstruction inst) {
+        return generateInvoke(inst, "invokespecial");
+    }
+
+    private String generateInvokeVirtual(InvokeVirtualInstruction inst) {
+        return generateInvoke(inst, "invokevirtual");
+    }
+
+    private String generateInvokeStatic(InvokeStaticInstruction inst) {
+        return generateInvoke(inst, "invokestatic");
+    }
+
+    private String generateCall(CallInstruction inst) {
+        // fallback for unknown call types
+        return generateInvoke(inst, "invokevirtual");
+    }
+
+    private String generateInvoke(CallInstruction inst, String jasminInstr) {
+        var code = new StringBuilder();
+
+        // Load all arguments onto the stack
+        for (var arg : inst.getArguments()) {
+            code.append(apply(arg));
+        }
+
+        // Build method signature
+        String className;
+        if (inst.getCaller() != null && inst.getCaller().getType() != null) {
+            // Try to get the class name from the type
+            className = inst.getCaller().getType().toString();
+            // Remove leading 'class ' if present
+            if (className.startsWith("class ")) {
+                className = className.substring(6);
+            }
+        } else {
+            className = ollirResult.getOllirClass().getClassName();
+        }
+
+        String methodName;
+        if (inst.getMethodName() instanceof LiteralElement) {
+            methodName = ((LiteralElement) inst.getMethodName()).getLiteral();
+        } else {
+            methodName = inst.getMethodName().toString();
+        }
+
+        StringBuilder params = new StringBuilder();
+        for (var arg : inst.getArguments()) {
+            // TODO: Use JasminUtils to get the correct type descriptor
+            params.append("I"); // hardcoded for int
+        }
+        String returnType = "I"; // hardcoded for int
+
+        code.append(jasminInstr)
+            .append(" ")
+            .append(className)
+            .append("/")
+            .append(methodName)
+            .append("(")
+            .append(params)
+            .append(")")
+            .append(returnType)
             .append(NL);
 
         return code.toString();
