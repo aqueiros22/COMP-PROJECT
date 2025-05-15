@@ -21,6 +21,10 @@ import org.specs.comp.ollir.inst.InvokeSpecialInstruction;
 import org.specs.comp.ollir.inst.InvokeVirtualInstruction;
 import org.specs.comp.ollir.inst.InvokeStaticInstruction;
 import org.specs.comp.ollir.inst.CallInstruction;
+import org.specs.comp.ollir.OperationType;
+import org.specs.comp.ollir.inst.CondBranchInstruction;
+import org.specs.comp.ollir.inst.GotoInstruction;
+import org.specs.comp.ollir.inst.UnaryOpInstruction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +52,9 @@ public class JasminGenerator {
 
     private final FunctionClassMap<TreeNode, String> generators;
 
+    // Track label counters for control flow
+    private int labelCounter = 0;
+
     public JasminGenerator(OllirResult ollirResult) {
         this.ollirResult = ollirResult;
 
@@ -73,6 +80,9 @@ public class JasminGenerator {
         generators.put(InvokeVirtualInstruction.class, this::generateInvokeVirtual);
         generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
         generators.put(CallInstruction.class, this::generateCall);
+        generators.put(CondBranchInstruction.class, this::generateCondBranch);
+        generators.put(GotoInstruction.class, this::generateGoto);
+        generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
     }
 
     private String apply(TreeNode node) {
@@ -212,14 +222,36 @@ public class JasminGenerator {
     }
 
     private String generateLiteral(LiteralElement literal) {
-        return "ldc " + literal.getLiteral() + NL;
+        // Check if this is a boolean literal
+        String literalStr = literal.getLiteral();
+        if (literalStr.equals("true") || literalStr.equals("1.bool")) {
+            return "iconst_1" + NL;
+        } else if (literalStr.equals("false") || literalStr.equals("0.bool")) {
+            return "iconst_0" + NL;
+        } else {
+            // For integers between -1 and 5, use iconst instructions
+            try {
+                int value = Integer.parseInt(literalStr);
+                if (value >= -1 && value <= 5) {
+                    return "iconst_" + (value < 0 ? "m1" : value) + NL;
+                } else if (value >= -128 && value <= 127) {
+                    return "bipush " + value + NL;
+                } else if (value >= -32768 && value <= 32767) {
+                    return "sipush " + value + NL;
+                }
+            } catch (NumberFormatException e) {
+                // Not a simple integer, continue with ldc
+            }
+            
+            return "ldc " + literalStr + NL;
+        }
     }
 
     private String generateOperand(Operand operand) {
         // get register
         var reg = currentMethod.getVarTable().get(operand.getName());
 
-        // TODO: Hardcoded for int type, needs to be expanded
+        // TODO: Support other types beyond int
         return "iload " + reg.getVirtualReg() + NL;
     }
 
@@ -230,28 +262,162 @@ public class JasminGenerator {
         code.append(apply(binaryOp.getLeftOperand()));
         code.append(apply(binaryOp.getRightOperand()));
 
-        // TODO: Hardcoded for int type, needs to be expanded
-        var typePrefix = "i";
-
+        // Determine prefix based on operation type
+        var typePrefix = "i"; // Default to int operations
+        
         // apply operation
         var op = switch (binaryOp.getOperation().getOpType()) {
             case ADD -> "add";
+            case SUB -> "sub";
             case MUL -> "mul";
+            case DIV -> "div";
+            case LTH -> {
+                // For less than comparison, use if_icmplt
+                String elseLabel = "COMPARISON_FALSE_" + (labelCounter++);
+                String endLabel = "COMPARISON_END_" + (labelCounter++);
+                code.append("if_icmplt " + elseLabel + NL);
+                code.append("iconst_0" + NL);
+                code.append("goto " + endLabel + NL);
+                code.append(elseLabel + ":" + NL);
+                code.append("iconst_1" + NL);
+                code.append(endLabel + ":" + NL);
+                yield null; // We've already handled this case
+            }
+            case GTH -> {
+                // For greater than comparison
+                String elseLabel = "COMPARISON_FALSE_" + (labelCounter++);
+                String endLabel = "COMPARISON_END_" + (labelCounter++);
+                code.append("if_icmpgt " + elseLabel + NL);
+                code.append("iconst_0" + NL);
+                code.append("goto " + endLabel + NL);
+                code.append(elseLabel + ":" + NL);
+                code.append("iconst_1" + NL);
+                code.append(endLabel + ":" + NL);
+                yield null;
+            }
+            case GTE -> {
+                // For greater than or equal comparison
+                String elseLabel = "COMPARISON_FALSE_" + (labelCounter++);
+                String endLabel = "COMPARISON_END_" + (labelCounter++);
+                code.append("if_icmpge " + elseLabel + NL);
+                code.append("iconst_0" + NL);
+                code.append("goto " + endLabel + NL);
+                code.append(elseLabel + ":" + NL);
+                code.append("iconst_1" + NL);
+                code.append(endLabel + ":" + NL);
+                yield null;
+            }
+            case LTE -> {
+                // For less than or equal comparison
+                String elseLabel = "COMPARISON_FALSE_" + (labelCounter++);
+                String endLabel = "COMPARISON_END_" + (labelCounter++);
+                code.append("if_icmple " + elseLabel + NL);
+                code.append("iconst_0" + NL);
+                code.append("goto " + endLabel + NL);
+                code.append(elseLabel + ":" + NL);
+                code.append("iconst_1" + NL);
+                code.append(endLabel + ":" + NL);
+                yield null;
+            }
+            case ANDB -> {
+                // For logical AND (in JVM this is just multiplication for booleans)
+                yield "and";
+            }
+            case ORB -> {
+                // For logical OR
+                yield "or";
+            }
+            case EQ -> {
+                // For equality comparison
+                String elseLabel = "COMPARISON_FALSE_" + (labelCounter++);
+                String endLabel = "COMPARISON_END_" + (labelCounter++);
+                code.append("if_icmpeq " + elseLabel + NL);
+                code.append("iconst_0" + NL);
+                code.append("goto " + endLabel + NL);
+                code.append(elseLabel + ":" + NL);
+                code.append("iconst_1" + NL);
+                code.append(endLabel + ":" + NL);
+                yield null;
+            }
+            case NEQ -> {
+                // For inequality comparison
+                String elseLabel = "COMPARISON_FALSE_" + (labelCounter++);
+                String endLabel = "COMPARISON_END_" + (labelCounter++);
+                code.append("if_icmpne " + elseLabel + NL);
+                code.append("iconst_0" + NL);
+                code.append("goto " + endLabel + NL);
+                code.append(elseLabel + ":" + NL);
+                code.append("iconst_1" + NL);
+                code.append(endLabel + ":" + NL);
+                yield null;
+            }
             default -> throw new NotImplementedException(binaryOp.getOperation().getOpType());
         };
 
-        code.append(typePrefix + op).append(NL);
+        // Only append the operation code if we haven't already handled it in the switch
+        if (op != null) {
+            code.append(typePrefix + op).append(NL);
+        }
 
+        return code.toString();
+    }
+
+    private String generateUnaryOp(UnaryOpInstruction unaryOp) {
+        var code = new StringBuilder();
+        
+        // Load the operand
+        code.append(apply(unaryOp.getOperand()));
+        
+        // Apply the unary operation
+        OperationType opType = unaryOp.getOperation().getOpType();
+        
+        switch (opType) {
+            case NOTB:
+                // Boolean NOT: XOR with 1 gives the inverse
+                code.append("iconst_1").append(NL);
+                code.append("ixor").append(NL);
+                break;
+            default:
+                throw new NotImplementedException(opType);
+        }
+        
         return code.toString();
     }
 
     private String generateReturn(ReturnInstruction returnInst) {
         var code = new StringBuilder();
 
-        // TODO: Hardcoded for int type, needs to be expanded
-        code.append("ireturn").append(NL);
+        // Check if there's an operand to be returned
+        if (returnInst.hasReturnValue()) {
+            // Load the return value onto the stack
+            code.append(apply(returnInst.getOperand().get()));
+        }
+
+        // TODO: Need to determine the return type
+        // For now, hardcoded to int return
+        if (returnInst.hasReturnValue()) {
+            code.append("ireturn").append(NL);
+        } else {
+            code.append("return").append(NL);
+        }
 
         return code.toString();
+    }
+
+    private String generateCondBranch(CondBranchInstruction condBranch) {
+        var code = new StringBuilder();
+        
+        // Load the condition value
+        code.append(apply(condBranch.getCondition()));
+        
+        // In Jasmin, we need to test if condition is true (non-zero)
+        code.append("ifne ").append(condBranch.getLabel()).append(NL);
+        
+        return code.toString();
+    }
+    
+    private String generateGoto(GotoInstruction gotoInst) {
+        return "goto " + gotoInst.getLabel() + NL;
     }
 
     private String generatePutField(PutFieldInstruction putField) {
