@@ -707,6 +707,16 @@ public class JasminGenerator {
 
         // Get field information
         String fieldName = putField.getField().toString();
+        // Clean up field name - remove any "Operand:" prefix or type information
+        if (fieldName.contains("Operand:")) {
+            fieldName = fieldName.replace("Operand:", "");
+        }
+        if (fieldName.contains(".")) {
+            fieldName = fieldName.substring(0, fieldName.indexOf('.'));
+        }
+        // Trim any whitespace
+        fieldName = fieldName.trim();
+        
         String className = ollirResult.getOllirClass().getClassName();
         
         // Try to get field type from the field declaration
@@ -721,7 +731,7 @@ public class JasminGenerator {
         code.append("putfield ")
             .append(className)
             .append("/")
-            .append(fieldName)
+            .append(fieldName) // No space after the slash
             .append(" ")
             .append(fieldType)
             .append(NL);
@@ -737,6 +747,16 @@ public class JasminGenerator {
 
         // Get field information
         String fieldName = getField.getField().toString();
+        // Clean up field name - remove any "Operand:" prefix or type information
+        if (fieldName.contains("Operand:")) {
+            fieldName = fieldName.replace("Operand:", "");
+        }
+        if (fieldName.contains(".")) {
+            fieldName = fieldName.substring(0, fieldName.indexOf('.'));
+        }
+        // Trim any whitespace
+        fieldName = fieldName.trim();
+        
         String className = ollirResult.getOllirClass().getClassName();
 
         // Try to get field type from the field declaration
@@ -751,7 +771,7 @@ public class JasminGenerator {
         code.append("getfield ")
             .append(className)
             .append("/")
-            .append(fieldName)
+            .append(fieldName) // No space after the slash
             .append(" ")
             .append(fieldType)
             .append(NL);
