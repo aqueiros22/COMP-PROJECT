@@ -6,6 +6,7 @@ import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2025.ast.TypeUtils;
 
+import java.util.List;
 import java.util.stream.Collectors;
 
 import static pt.up.fe.comp2025.ast.Kind.*;
@@ -554,10 +555,14 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     private String visitImport(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
-        String importName = node.get("name");
-        // Remove any brackets from the import name
-        importName = importName.replace("[", "").replace("]", "");
+
+        @SuppressWarnings("unchecked")
+        List<String> parts = (List<String>) node.getObject("name");
+
+        String importName = String.join(".", parts);
+
         code.append("import ").append(importName).append(";").append(NL);
         return code.toString();
     }
+
 }

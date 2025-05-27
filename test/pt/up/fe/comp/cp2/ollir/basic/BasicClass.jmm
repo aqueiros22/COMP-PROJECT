@@ -1,12 +1,12 @@
 import io;
 import Quicksort;
+import pt.up.fe.comp.cp2.ollir.CompileBasic;
 
 class CompileBasic extends Quicksort {
 
     public int method1() {
         int intLocal1;
         boolean boolLocal1;
-
         return 0;
     }
 
