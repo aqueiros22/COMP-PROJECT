@@ -492,29 +492,29 @@ public class JasminGenerator {
 
         // Special case for boolean operations (AND, OR) - optimize using short-circuit evaluation
         if (opType == OperationType.ANDB) {
-            // Short-circuit AND logic
             String falseLabel = "j_false_" + labelCounter;
             String endLabel = "j_end" + labelCounter++;
-            
+
             // Evaluate first operand
             code.append(apply(binaryOp.getLeftOperand()));
-            code.append("ifeq ").append(falseLabel).append(NL);
-            
-            // If first is true, evaluate second
+            code.append("ifeq ").append(falseLabel).append(NL); // se for 0, salta
+
+            // Evaluate second operand
             code.append(apply(binaryOp.getRightOperand()));
-            code.append("ifeq ").append(falseLabel).append(NL);
-            
-            // Both are true
+            code.append("ifeq ").append(falseLabel).append(NL); // se for 0, salta
+
+            // Ambos são verdadeiros
             code.append("iconst_1").append(NL);
             code.append("goto ").append(endLabel).append(NL);
-            
-            // False case
+
+            // Caso falso
             code.append(falseLabel).append(":").append(NL);
             code.append("iconst_0").append(NL);
-            
-            // End
+
+            // Fim
             code.append(endLabel).append(":").append(NL);
-            
+
+            // Não faz istore aqui — isso será feito pelo `AssignmentInstruction`
             return code.toString();
         } else if (opType == OperationType.ORB) {
             // Short-circuit OR logic
