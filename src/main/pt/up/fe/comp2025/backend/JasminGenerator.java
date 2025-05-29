@@ -27,6 +27,7 @@ import org.specs.comp.ollir.inst.GotoInstruction;
 import org.specs.comp.ollir.inst.UnaryOpInstruction;
 import org.specs.comp.ollir.Field;
 import org.specs.comp.ollir.Element;
+import org.specs.comp.ollir.inst.SingleOpCondInstruction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +57,9 @@ public class JasminGenerator {
 
     // Track label counters for control flow
     private int labelCounter = 0;
+    
+    // Stack tracking for optimization
+    private int currentStackSize = 0;
 
     public JasminGenerator(OllirResult ollirResult) {
         this.ollirResult = ollirResult;
@@ -70,7 +74,6 @@ public class JasminGenerator {
         generators.put(ClassUnit.class, this::generateClassUnit);
         generators.put(Method.class, this::generateMethod);
         generators.put(AssignInstruction.class, this::generateAssign);
-        generators.put(SingleOpInstruction.class, this::generateSingleOp);
         generators.put(LiteralElement.class, this::generateLiteral);
         generators.put(Operand.class, this::generateOperand);
         generators.put(BinaryOpInstruction.class, this::generateBinaryOp);
@@ -85,6 +88,19 @@ public class JasminGenerator {
         generators.put(CondBranchInstruction.class, this::generateCondBranch);
         generators.put(GotoInstruction.class, this::generateGoto);
         generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
+        generators.put(SingleOpInstruction.class, this::generateSingleOp);
+        generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
+    }
+
+    /**
+     * Track stack operations for optimization
+     */
+    private void popStack(int count) {
+        currentStackSize = Math.max(0, currentStackSize - count);
+    }
+    
+    private void pushStack(int count) {
+        currentStackSize += count;
     }
 
     private String apply(TreeNode node) {
@@ -202,60 +218,23 @@ public class JasminGenerator {
         code.append(TAB).append(".limit stack ").append(stackLimit).append(NL);
         code.append(TAB).append(".limit locals ").append(localLimit).append(NL);
         
-        // Add indentation to the first instruction for main method
-        if (methodName.equals("main")) {
-            code.append(TAB).append(TAB); // Extra indentation for first instruction in main
-        }
-
         // Process instructions with proper indentation
         for (int i = 0; i < method.getInstructions().size(); i++) {
             var inst = method.getInstructions().get(i);
+            
+            // Check if there's a label before this instruction and emit it
+            for (var labelEntry : method.getLabels().entrySet()) {
+                if (labelEntry.getValue() == inst) {
+                    // Emit the label (without TAB indentation)
+                    code.append(labelEntry.getKey()).append(":").append(NL);
+                }
+            }
+            
             String instCode = apply(inst);
             
-            // Special handling for main method
-            if (methodName.equals("main")) {
-                // Handle goto instruction to add the then0: label right after it
-                if (inst instanceof GotoInstruction && 
-                    ((GotoInstruction)inst).getLabel().contains("endif")) {
-                    
-                    String labelNum = ((GotoInstruction)inst).getLabel()
-                        .replace("endif_", "");
-                    
-                    // Format the goto
-                    code.append(TAB).append(instCode);
-                    
-                    // Add the then0: label
-                    code.append(TAB).append("then").append(labelNum).append(":").append(NL);
-                    
-                    // Skip to the next instruction
-                    continue;
-                }
-                
-                // Handle endif0: label before return
-                if (inst instanceof ReturnInstruction) {
-                    // Add the endif0: label before return
-                    String labelNum = "0"; // Usually 0 for simple cases
-                    code.append(TAB).append("endif").append(labelNum).append(":").append(NL);
-                }
-            }
-            
             // Format the instruction code with proper indentation
-            if (i == 0 && !methodName.equals("main")) {
-                // First instruction in non-main methods
-                instCode = StringLines.getLines(instCode).stream()
-                        .collect(Collectors.joining(NL + TAB, TAB, NL));
-            } else {
-                // For main method's first instruction, we already added the indentation
-                // For all other instructions
-                String prefix = "";
-                if (i > 0 && instCode.trim().startsWith("iload")) {
-                    // Add space before iload to match expected format
-                    prefix = TAB;
-                }
-                
-                instCode = StringLines.getLines(instCode).stream()
-                        .collect(Collectors.joining(NL + TAB, prefix, NL));
-            }
+            instCode = StringLines.getLines(instCode).stream()
+                    .collect(Collectors.joining(NL + TAB, TAB, NL));
             
             code.append(instCode);
         }
@@ -318,6 +297,15 @@ public class JasminGenerator {
         
         // For simple arithmetic and comparison operations, limit to 2
         return Math.max(maxOperands, 2);
+    }
+
+    private String generateCondBranch(CondBranchInstruction opcond) {
+        StringBuilder code = new StringBuilder();
+        code.append(apply(opcond.getCondition()));
+        if (opcond.getLabel() != null) {
+            code.append("ifne ").append(opcond.getLabel()).append(NL);
+        }
+        return code.toString();
     }
 
     private String generateAssign(AssignInstruction assign) {
@@ -409,29 +397,6 @@ public class JasminGenerator {
             }
         }
 
-        return code.toString();
-    }
-
-    private String generateSingleOp(SingleOpInstruction singleOp) {
-        var code = new StringBuilder();
-        
-        Element operand = singleOp.getSingleOperand();
-        
-        // Instead of checking operation types directly, we'll check if this is part of a method call
-        // by examining the parent instruction context or adding a blank line in specific cases
-        if (operand instanceof LiteralElement) {
-            // For integer literals used in invokes (like parameters to print)
-            LiteralElement literal = (LiteralElement) operand;
-            
-            // Check if this literal is likely a parameter to a method call
-            if (currentMethod != null && currentMethod.getMethodName().equals("main")) {
-                // Add a newline for better formatting in main method
-                code.append(NL);
-            }
-        }
-        
-        code.append(apply(operand));
-        
         return code.toString();
     }
 
@@ -569,21 +534,27 @@ public class JasminGenerator {
 
         // Standard approach: load values on the left and on the right
         code.append(apply(binaryOp.getLeftOperand()));
+        pushStack(1); // Left operand pushes 1 value
         code.append(apply(binaryOp.getRightOperand()));
+        pushStack(1); // Right operand pushes 1 value
 
         // Apply operation based on type
         switch (opType) {
             case ADD:
                 code.append("iadd").append(NL);
+                popStack(1); // iadd pops 2, pushes 1, net -1
                 break;
             case SUB:
                 code.append("isub").append(NL);
+                popStack(1); // isub pops 2, pushes 1, net -1
                 break;
             case MUL:
                 code.append("imul").append(NL);
+                popStack(1); // imul pops 2, pushes 1, net -1
                 break;
             case DIV:
                 code.append("idiv").append(NL);
+                popStack(1); // idiv pops 2, pushes 1, net -1
                 break;
             case LTH:
                 // For less than comparison, use if_icmplt
@@ -665,25 +636,9 @@ public class JasminGenerator {
     }
 
     private String generateUnaryOp(UnaryOpInstruction unaryOp) {
-        var code = new StringBuilder();
-        
-        // Load the operand
-        code.append(apply(unaryOp.getOperand()));
-        
-        // Apply the unary operation
-        OperationType opType = unaryOp.getOperation().getOpType();
-        
-        switch (opType) {
-            case NOTB:
-                // Boolean NOT: XOR with 1 gives the inverse
-                code.append("iconst_1").append(NL);
-                code.append("ixor").append(NL);
-                break;
-            default:
-                throw new NotImplementedException(opType);
-        }
-        
-        return code.toString();
+       this.popStack(1);
+       return apply(unaryOp.getOperand()) +
+               "iconst_1" + NL + "ixor" + NL;
     }
 
     private String generateReturn(ReturnInstruction returnInst) {
@@ -707,36 +662,8 @@ public class JasminGenerator {
         return code.toString();
     }
 
-    private String generateCondBranch(CondBranchInstruction condBranch) {
-        var code = new StringBuilder();
-        
-        // Standard approach: Load the condition value and branch if non-zero
-        code.append(apply(condBranch.getCondition()));
-        
-        // Format the label properly to match expected output
-        String labelText = condBranch.getLabel();
-        if (labelText.startsWith("ifbody_")) {
-            // Extract the number from the label
-            String numberPart = labelText.substring("ifbody_".length());
-            labelText = "then" + numberPart;
-        }
-        
-        code.append("ifne ").append(labelText).append(NL);
-        
-        return code.toString();
-    }
-    
     private String generateGoto(GotoInstruction gotoInst) {
-        String labelText = gotoInst.getLabel();
-        
-        // Convert "endif_0" to "endif0" format for consistency
-        if (labelText.startsWith("endif_")) {
-            // Extract the number from the label
-            String numberPart = labelText.substring("endif_".length());
-            labelText = "endif" + numberPart;
-        }
-        
-        return "goto " + labelText + NL;
+        return "goto " + gotoInst.getLabel() + NL;
     }
 
     private String generatePutField(PutFieldInstruction putField) {
@@ -785,9 +712,8 @@ public class JasminGenerator {
     private String generateGetField(GetFieldInstruction getField) {
         var code = new StringBuilder();
 
-        // Load the object reference (usually 'this' for fields of the current class)
         code.append(apply(getField.getOperands().get(0)));
-
+        
         // Get field information
         String fieldName = getField.getField().toString();
         // Clean up field name - remove any "Operand:" prefix or type information
@@ -814,7 +740,7 @@ public class JasminGenerator {
         code.append("getfield ")
             .append(className)
             .append("/")
-            .append(fieldName) // No space after the slash
+            .append(fieldName)
             .append(" ")
             .append(fieldType)
             .append(NL);
@@ -1057,6 +983,19 @@ public class JasminGenerator {
         
         // Default to int array store for simplicity
         code.append("iastore").append(NL);
+        return code.toString();
+    }
+
+    private String generateSingleOp(SingleOpInstruction singleOp) {
+        return apply(singleOp.getSingleOperand());
+    }
+
+    private String generateSingleOpCond(SingleOpCondInstruction singleOpCond) {
+        StringBuilder code = new StringBuilder();
+        code.append(apply(singleOpCond.getCondition()));
+        if (singleOpCond.getLabel() != null) {
+            code.append("ifne ").append(singleOpCond.getLabel()).append(NL);
+        }
         return code.toString();
     }
 }
