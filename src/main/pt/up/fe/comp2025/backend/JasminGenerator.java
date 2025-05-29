@@ -28,6 +28,8 @@ import org.specs.comp.ollir.inst.UnaryOpInstruction;
 import org.specs.comp.ollir.Field;
 import org.specs.comp.ollir.Element;
 import org.specs.comp.ollir.inst.SingleOpCondInstruction;
+import org.specs.comp.ollir.ArrayOperand;
+import org.specs.comp.ollir.inst.ArrayLengthInstruction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -90,6 +92,8 @@ public class JasminGenerator {
         generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
         generators.put(SingleOpInstruction.class, this::generateSingleOp);
         generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
+        generators.put(ArrayOperand.class, this::generateArrayOperand);
+        generators.put(ArrayLengthInstruction.class, this::generateArrayLength);
     }
 
     /**
@@ -273,14 +277,13 @@ public class JasminGenerator {
      * Calculate the maximum stack size needed for this method
      */
     private int calculateStackLimit(Method method) {
-        // For simple comparison operations like '<', we only need stack size 2
-        // Simple heuristic: count the maximum number of operands in any instruction
-        int maxOperands = 0;
+        // For arrays and complex operations, we need more sophisticated calculation
+        int maxOperands = 2; // Base minimum for most operations
         
         for (var inst : method.getInstructions()) {
             if (inst instanceof BinaryOpInstruction) {
                 // Binary operations need at least 2 stack slots
-                maxOperands = Math.max(maxOperands, 2);
+                maxOperands = Math.max(maxOperands, 3);
             } else if (inst instanceof CallInstruction) {
                 // Method calls might need more stack slots for arguments
                 CallInstruction call = (CallInstruction) inst;
@@ -288,15 +291,21 @@ public class JasminGenerator {
                 if (call.getCaller() != null) {
                     argCount++; // Add one for the caller (this)
                 }
-                maxOperands = Math.max(maxOperands, argCount);
+                maxOperands = Math.max(maxOperands, argCount + 1);
             } else if (inst instanceof NewInstruction) {
                 // Need space for the object reference plus dup
-                maxOperands = Math.max(maxOperands, 2);
+                maxOperands = Math.max(maxOperands, 3);
+            } else if (inst instanceof AssignInstruction) {
+                AssignInstruction assign = (AssignInstruction) inst;
+                if (assign.getDest() instanceof ArrayOperand) {
+                    // Array store: array_ref + index + value = 3 stack slots
+                    maxOperands = Math.max(maxOperands, 4);
+                }
             }
         }
         
-        // For simple arithmetic and comparison operations, limit to 2
-        return Math.max(maxOperands, 2);
+        // For array operations, ensure minimum stack size of 4
+        return Math.max(maxOperands, 4);
     }
 
     private String generateCondBranch(CondBranchInstruction opcond) {
@@ -369,6 +378,44 @@ public class JasminGenerator {
 
         // Store value in the stack in destination
         var lhs = assign.getDest();
+
+        if (lhs instanceof ArrayOperand) {
+            // This is an array store operation (a[i] = value)
+            ArrayOperand arrayDest = (ArrayOperand) lhs;
+            
+            // Clear the value computation - we need different order for array store
+            var valueCode = code.toString();
+            code = new StringBuilder();
+            
+            // Load array reference first
+            String arrayName = arrayDest.getName();
+            var reg = currentMethod.getVarTable().get(arrayName);
+            if (reg != null) {
+                int regNum = reg.getVirtualReg();
+                if (regNum >= 0 && regNum <= 3) {
+                    code.append("aload_").append(regNum).append(NL);
+                } else {
+                    code.append("aload ").append(regNum).append(NL);
+                }
+            }
+            
+            // Load array indices
+            for (Element index : arrayDest.getIndexOperands()) {
+                code.append(apply(index));
+            }
+            
+            // Now load the value
+            code.append(valueCode);
+            
+            // Generate the appropriate array store instruction
+            if (types.isReferenceType(arrayDest.getType())) {
+                code.append("aastore").append(NL);
+            } else {
+                code.append("iastore").append(NL);
+            }
+            
+            return code.toString();
+        }
 
         if (!(lhs instanceof Operand)) {
             throw new NotImplementedException(lhs.getClass());
@@ -751,13 +798,45 @@ public class JasminGenerator {
     private String generateNew(NewInstruction newInst) {
         var code = new StringBuilder();
 
-        // Get the class name - use a simple approach to extract it from the instruction's string representation
+        // Check if this is an array creation
+        String instStr = newInst.toString();
+        if (instStr.contains("new(array,")) {
+            // This is array creation: new(array, size)
+            // Load the size onto the stack
+            if (!newInst.getOperands().isEmpty()) {
+                code.append(apply(newInst.getOperands().get(0)));
+            }
+            
+            // Determine array type from the instruction's return type
+            String arrayType = types.getJasminType(newInst.getReturnType());
+            if (arrayType.startsWith("[")) {
+                // This is an array type, determine the element type
+                if (arrayType.equals("[I")) {
+                    code.append("newarray int").append(NL);
+                } else if (arrayType.equals("[Z")) {
+                    code.append("newarray boolean").append(NL);
+                } else if (arrayType.equals("[F")) {
+                    code.append("newarray float").append(NL);
+                } else if (arrayType.equals("[D")) {
+                    code.append("newarray double").append(NL);
+                } else {
+                    // Reference array (e.g., [Ljava/lang/String;)
+                    String elementType = arrayType.substring(2, arrayType.length() - 1); // Remove [L and ;
+                    code.append("anewarray ").append(elementType).append(NL);
+                }
+            } else {
+                // Default to int array
+                code.append("newarray int").append(NL);
+            }
+            
+            return code.toString();
+        }
+
+        // Regular object creation
         String className = ollirResult.getOllirClass().getClassName();
         
         try {
             // Try to extract information from the toString representation
-            String instStr = newInst.toString();
-            
             // Look for patterns like "NEW class_name" in the string representation
             if (instStr.contains("NEW ")) {
                 String[] parts = instStr.split("NEW ");
@@ -1012,6 +1091,49 @@ public class JasminGenerator {
         if (singleOpCond.getLabel() != null) {
             code.append("ifne ").append(singleOpCond.getLabel()).append(NL);
         }
+        return code.toString();
+    }
+
+    private String generateArrayOperand(ArrayOperand arrayOperand) {
+        var code = new StringBuilder();
+        
+        // Generate array reference using variable name
+        String arrayName = arrayOperand.getName();
+        var reg = currentMethod.getVarTable().get(arrayName);
+        if (reg != null) {
+            int regNum = reg.getVirtualReg();
+            // Load array reference
+            if (regNum >= 0 && regNum <= 3) {
+                code.append("aload_").append(regNum).append(NL);
+            } else {
+                code.append("aload ").append(regNum).append(NL);
+            }
+        }
+        
+        // Load the array indices
+        for (Element index : arrayOperand.getIndexOperands()) {
+            code.append(apply(index));
+        }
+        
+        // Generate the appropriate array load instruction
+        if (types.isReferenceType(arrayOperand.getType())) {
+            code.append("aaload").append(NL);
+        } else {
+            code.append("iaload").append(NL);
+        }
+        
+        return code.toString();
+    }
+
+    private String generateArrayLength(ArrayLengthInstruction arrayLength) {
+        var code = new StringBuilder();
+        
+        // Load the array reference
+        code.append(apply(arrayLength.getOperands().get(0)));
+        
+        // Generate the arraylength instruction
+        code.append("arraylength").append(NL);
+        
         return code.toString();
     }
 }
