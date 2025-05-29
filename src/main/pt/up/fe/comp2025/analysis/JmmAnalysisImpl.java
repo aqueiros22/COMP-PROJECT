@@ -27,11 +27,19 @@ public class JmmAnalysisImpl implements JmmAnalysis {
      */
     private List<AnalysisVisitor> buildPasses(SymbolTable table) {
         return List.of(
+            new KeywordAsIdentifierVisitor(),
+            new VoidVariableVisitor(),
+            new DuplicateVisitor(),
+            new ObjectInstantiationVisitor(),
+            new VarargsVisitor(),
             new UndeclaredVariable(),
             new TypeCheckingVisitor(),
             new MethodCheckingVisitor(),
-            new ArrayCheckingVisitor(),
+            new MethodSignatureVisitor(),
+            new ReturnVisitor(),
             new StaticMethodThisVisitor(),
+            new StaticFieldAccessVisitor(),
+            new ArrayCheckingVisitor(),
             new DuplicateMethodVisitor()
         );
     }

@@ -8,50 +8,45 @@ import pt.up.fe.comp2025.analysis.AnalysisVisitor;
 import pt.up.fe.comp2025.ast.Kind;
 
 /**
- * Checks if 'this' keyword is used inside a static method, which is not allowed.
+ * Checks if 'this' is being used incorrectly in static methods.
+ * 'this' is allowed in non-static methods, including as method arguments.
  */
 public class StaticMethodThisVisitor extends AnalysisVisitor {
 
-    private boolean insideStaticMethod = false;
-    private String currentMethod = null;
+    private boolean inStaticMethod = false;
+    private String currentMethod;
 
     @Override
     public void buildVisitor() {
         addVisit(Kind.METHOD_DECL, this::visitMethodDecl);
+        addVisit(Kind.THIS, this::visitThis);
         addVisit("This", this::visitThis);
     }
 
-    private Void visitMethodDecl(JmmNode methodNode, SymbolTable table) {
-        // Save the current method name
-        currentMethod = methodNode.get("name");
+    private Void visitMethodDecl(JmmNode method, SymbolTable table) {
+        currentMethod = method.get("name");
         
-        // Check if the method is static
-        insideStaticMethod = methodNode.hasAttribute("isStatic") && 
-                            Boolean.parseBoolean(methodNode.get("isStatic"));
+        // Check if this is a static method
+        inStaticMethod = method.hasAttribute("isStatic") && 
+                        Boolean.parseBoolean(method.get("isStatic"));
         
-        // Visit all children
-        for (JmmNode child : methodNode.getChildren()) {
-            visit(child, table);
+        // Also check for main method which is always static
+        if ("main".equals(currentMethod)) {
+            inStaticMethod = true;
         }
-        
-        // Reset state when leaving the method
-        insideStaticMethod = false;
-        currentMethod = null;
         
         return null;
     }
 
     private Void visitThis(JmmNode thisNode, SymbolTable table) {
-        if (insideStaticMethod) {
-            // Create an error report for using 'this' in a static method
-            String message = "Cannot use 'this' keyword inside static method '" + currentMethod + "'.";
+        if (inStaticMethod) {
             addReport(Report.newError(
                 Stage.SEMANTIC,
                 thisNode.getLine(),
                 thisNode.getColumn(),
-                message,
-                null
-            ));
+                String.format("Cannot use 'this' in static method '%s'.", currentMethod),
+                null)
+            );
         }
         
         return null;
