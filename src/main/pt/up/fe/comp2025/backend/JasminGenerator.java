@@ -277,8 +277,8 @@ public class JasminGenerator {
      * Calculate the maximum stack size needed for this method
      */
     private int calculateStackLimit(Method method) {
-        // For arrays and complex operations, we need more sophisticated calculation
-        int maxOperands = 2; // Base minimum for most operations
+        // Start with a more conservative estimate
+        int maxOperands = 5; // Conservative base for method calls with multiple arguments
         
         for (var inst : method.getInstructions()) {
             if (inst instanceof BinaryOpInstruction) {
@@ -291,10 +291,11 @@ public class JasminGenerator {
                 if (call.getCaller() != null) {
                     argCount++; // Add one for the caller (this)
                 }
-                maxOperands = Math.max(maxOperands, argCount + 1);
+                // Add extra space for safety
+                maxOperands = Math.max(maxOperands, argCount + 2);
             } else if (inst instanceof NewInstruction) {
-                // Need space for the object reference plus dup
-                maxOperands = Math.max(maxOperands, 3);
+                // Need space for the object reference without dup
+                maxOperands = Math.max(maxOperands, 2);
             } else if (inst instanceof AssignInstruction) {
                 AssignInstruction assign = (AssignInstruction) inst;
                 if (assign.getDest() instanceof ArrayOperand) {
@@ -304,8 +305,8 @@ public class JasminGenerator {
             }
         }
         
-        // For array operations, ensure minimum stack size of 4
-        return Math.max(maxOperands, 4);
+        // Be more conservative
+        return Math.max(maxOperands, 5);
     }
 
     private String generateCondBranch(CondBranchInstruction opcond) {
@@ -926,10 +927,10 @@ public class JasminGenerator {
             // Ignore exceptions and use default class name
         }
 
+        // Only generate 'new' instruction without 'dup'
+        // The 'dup' will be generated separately if needed for constructor calls
         code.append("new ")
             .append(className)
-            .append(NL)
-            .append("dup")
             .append(NL);
 
         return code.toString();
