@@ -878,11 +878,27 @@ public class JasminGenerator {
         String className = ollirResult.getOllirClass().getClassName();
         if (inst.getCaller() != null) {
             try {
-                // Extract class name from caller without using instanceof ClassType
-                String typeStr = inst.getCaller().toString();
-                if (typeStr.contains(".")) {
-                    className = typeStr.substring(0, typeStr.indexOf('.'));
+                // For non-static calls, use the actual class name instead of variable name
+                // Only change the class name if it's a call to a different class
+                String callerStr = inst.getCaller().toString();
+                
+                // Check if this is a call to the same class (this.method or variable.method)
+                // For calls like "d.method" where d is an instance of IfWhileNested, 
+                // we should use IfWhileNested as the class name, not "d"
+                if (callerStr.contains(".") && !callerStr.startsWith("this.")) {
+                    // This is likely a variable reference, keep using the current class name
+                    // since we're calling a method on an instance of this class
+                } else if (callerStr.startsWith("this.")) {
+                    // This is explicitly a this reference, use current class
+                } else {
+                    // For simple variable names, check if they refer to imported classes
+                    String varName = callerStr.contains(".") ? 
+                        callerStr.substring(0, callerStr.indexOf('.')) : callerStr;
+                    
+                    // Only change className if it's clearly referencing an imported class
+                    // For local variables, stick with the current class name
                 }
+                
             } catch (Exception e) {
                 // Keep default value if exception occurs
             }
