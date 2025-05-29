@@ -183,7 +183,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
             // 3) tentar variáveis locais (null‐safe)
             var locals = table.getLocalVariables(methodName);
-            if (locals != null) {
+            if (locals != null && !locals.isEmpty()) {
                 for (var localVar : locals) {
                     if (localVar.getName().equals(varName)) {
                         typeString = ollirTypes.toOllirType(localVar.getType());
@@ -194,7 +194,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
             // 4) tentar parâmetros (null‐safe)
             var params = table.getParameters(methodName);
-            if (params != null) {
+            if (params != null && !params.isEmpty()) {
                 for (var param : params) {
                     if (param.getName().equals(varName)) {
                         typeString = ollirTypes.toOllirType(param.getType());
