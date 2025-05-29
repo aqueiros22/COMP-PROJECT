@@ -41,6 +41,11 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit("NewIntArray", this::visitNewIntArray);
         addVisit("NewObject", this::visitNewObject);
         addVisit("MethodCall", this::visitMethodCall);
+        addVisit("Not", this::visitNot);
+        addVisit("Or", this::visitOr);
+        addVisit("Paren", this::visitParen);
+        addVisit("Array", this::visitArray);
+        addVisit("This", this::visitThis);
 
         
         setDefaultVisit(this::defaultVisit);
@@ -338,23 +343,24 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             }
         }
         
-        // Determine if static or virtual call
+        // Determine if static or virtual call and get proper object reference
         boolean isStatic = false;
-        String objectType = "i32"; // Default to i32 instead of V
+        String objectType = "V"; // Default to void
+        String staticClassName = null;
         
         if (objectNode.getKind().equals("Var")) {
             String objName = objectNode.get("name");
             // Check if the object is an import (likely a static call)
             for (String importName : table.getImports()) {
-                if (importName.contains(objName)) {
+                if (importName.contains(objName) || importName.endsWith(objName)) {
                     isStatic = true;
+                    staticClassName = objName;
                     break;
                 }
             }
             
             // If not static, try to determine the return type for methods of our class
             if (!isStatic && (objName.equals("this") || table.getClassName().equals(objName))) {
-                objectType = "V"; // Default to void
                 // Try to determine return type from class methods
                 for (String method : table.getMethods()) {
                     if (method.equals(methodName)) {
@@ -373,13 +379,23 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
                     }
                 }
             }
+        } else {
+            // For non-variable objects (like method calls, etc.)
+            // Default to virtual call with the processed object
         }
         
-        // Fix the object reference for 'this' to include class name
+        // For imported classes, infer void type if used as statement
+        if (isStatic && node.getParent() != null && node.getParent().getKind().equals("ExprStmt")) {
+            objectType = "V"; // Assume void for statement-level calls to imported methods
+        }
+        
+        // Fix the object reference for different types of objects
         String modifiedObjectCode = objectResult.getCode();
-        if (objectNode.getKind().equals("Var") && objectNode.get("name").equals("this")) {
-            // Replace 'this.V' with 'this.ClassName'
-            modifiedObjectCode = "this." + table.getClassName();
+        if (objectNode.getKind().equals("Var")) {
+            String objName = objectNode.get("name");
+            if (objName.equals("this")) {
+                modifiedObjectCode = "this." + table.getClassName();
+            }
         }
         
         // For varargs methods, we need to create an array with the arguments
@@ -439,9 +455,8 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             
             // Build the method call
             String invokeType = isStatic ? "invokestatic" : "invokevirtual";
-            String callInstruction = invokeType + "(" + 
-                                    (isStatic ? objectNode.get("name") : modifiedObjectCode) + 
-                                    ", \"" + methodName + "\"";
+            String objectRef = isStatic ? staticClassName : modifiedObjectCode;
+            String callInstruction = invokeType + "(" + objectRef + ", \"" + methodName + "\"";
             
             // Add the arguments
             callInstruction += ", " + argsCode.toString();
@@ -450,7 +465,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             // For ExprStmt, return just the call without assignment
             if (node.getParent() != null && node.getParent().getKind().equals("ExprStmt")) {
                 computation.append(invokeType).append("(")
-                    .append(isStatic ? objectNode.get("name") : modifiedObjectCode)
+                    .append(objectRef)
                     .append(", \"").append(methodName).append("\"");
                 
                 // Add arguments
@@ -486,9 +501,8 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         
         // Build the method call
         String invokeType = isStatic ? "invokestatic" : "invokevirtual";
-        String callInstruction = invokeType + "(" + 
-                                (isStatic ? objectNode.get("name") : modifiedObjectCode) + 
-                                ", \"" + methodName + "\"";
+        String objectRef = isStatic ? staticClassName : modifiedObjectCode;
+        String callInstruction = invokeType + "(" + objectRef + ", \"" + methodName + "\"";
         
         // Add arguments
         if (node.getNumChildren() > 1) {
@@ -500,7 +514,7 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         // For ExprStmt, return just the call without assignment
         if (node.getParent() != null && node.getParent().getKind().equals("ExprStmt")) {
             computation.append(invokeType).append("(")
-                .append(isStatic ? objectNode.get("name") : modifiedObjectCode)
+                .append(objectRef)
                 .append(", \"").append(methodName).append("\"");
             
             // Add arguments
@@ -521,6 +535,95 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
             .append(callInstruction).append(";\n");
         
         return new OllirExprResult(tempVar + "." + objectType, computation.toString());
+    }
+
+    private OllirExprResult visitNot(JmmNode node, Void unused) {
+        // Visit the operand
+        OllirExprResult operandResult = visit(node.getChild(0));
+        
+        StringBuilder computation = new StringBuilder();
+        computation.append(operandResult.getComputation());
+        
+        // Generate a temporary variable for the NOT result
+        String tempVar = ollirTypes.nextTemp();
+        
+        // Generate NOT operation using OLLIR unary NOT syntax
+        computation.append(tempVar).append(".bool")
+            .append(" :=.bool !.bool ")
+            .append(operandResult.getCode())
+            .append(";\n");
+        
+        return new OllirExprResult(tempVar + ".bool", computation.toString());
+    }
+
+    private OllirExprResult visitOr(JmmNode node, Void unused) {
+        // OR operation with short-circuit evaluation
+        JmmNode leftNode = node.getChild(0);
+        JmmNode rightNode = node.getChild(1);
+        
+        // Generate unique labels and temp variable
+        String tempVar = "orTmp" + ollirTypes.nextUniqueId();
+        String thenLabel = "then" + ollirTypes.nextUniqueId();
+        String endifLabel = "endif" + ollirTypes.nextUniqueId();
+        
+        StringBuilder computation = new StringBuilder();
+        
+        // Visit left operand
+        OllirExprResult leftResult = visit(leftNode);
+        computation.append(leftResult.getComputation());
+        
+        // Short-circuit evaluation: if left is true, result is true
+        computation.append("if (").append(leftResult.getCode()).append(") goto ").append(thenLabel).append(";\n");
+        
+        // If left is false, evaluate right operand
+        OllirExprResult rightResult = visit(rightNode);
+        computation.append(rightResult.getComputation());
+        
+        // Set result based on right operand
+        computation.append(tempVar).append(".bool :=.bool ").append(rightResult.getCode()).append(";\n");
+        computation.append("goto ").append(endifLabel).append(";\n");
+        
+        // If left was true, set result to true
+        computation.append(thenLabel).append(":\n");
+        computation.append(tempVar).append(".bool :=.bool 1.bool;\n");
+        computation.append(endifLabel).append(":\n");
+        
+        return new OllirExprResult(tempVar + ".bool", computation.toString());
+    }
+
+    private OllirExprResult visitParen(JmmNode node, Void unused) {
+        // Parentheses just return the result of their child expression
+        return visit(node.getChild(0));
+    }
+
+    private OllirExprResult visitArray(JmmNode node, Void unused) {
+        // Array literal [expr1, expr2, ...]
+        int size = node.getNumChildren();
+        
+        // Create a temporary array
+        String tempArrayVar = ollirTypes.nextTemp();
+        StringBuilder computation = new StringBuilder();
+        
+        // Create array with the appropriate size
+        computation.append(tempArrayVar).append(".array.i32")
+                   .append(" :=.array.i32 new(array, ").append(size).append(".i32).array.i32;\n");
+        
+        // Fill the array with elements
+        for (int i = 0; i < size; i++) {
+            OllirExprResult elementResult = visit(node.getChild(i));
+            computation.append(elementResult.getComputation());
+            
+            // Store element in array
+            computation.append(tempArrayVar).append(".array.i32[").append(i).append(".i32].i32")
+                      .append(" :=.i32 ").append(elementResult.getCode()).append(";\n");
+        }
+        
+        return new OllirExprResult(tempArrayVar + ".array.i32", computation.toString());
+    }
+
+    private OllirExprResult visitThis(JmmNode node, Void unused) {
+        // 'this' reference
+        return new OllirExprResult("this." + table.getClassName());
     }
 
     /**
