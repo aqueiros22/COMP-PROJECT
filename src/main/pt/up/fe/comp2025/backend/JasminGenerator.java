@@ -320,7 +320,7 @@ public class JasminGenerator {
     private String generateAssign(AssignInstruction assign) {
         var code = new StringBuilder();
 
-        // Check if this is a simple increment operation (x = x + 1)
+        // Check if this is a simple increment operation (x = x + 1 or temp = x + 1)
         if (assign.getRhs() instanceof BinaryOpInstruction) {
             BinaryOpInstruction binaryOp = (BinaryOpInstruction) assign.getRhs();
             
@@ -330,41 +330,81 @@ public class JasminGenerator {
                 if (assign.getDest() instanceof Operand) {
                     Operand lhs = (Operand) assign.getDest();
                     
-                    // Check if the left side of the addition is the same as the destination
-                    if (binaryOp.getLeftOperand() instanceof Operand && 
-                        ((Operand) binaryOp.getLeftOperand()).getName().equals(lhs.getName())) {
+                    // Only apply iinc optimization for integer types
+                    if (!types.isReferenceType(lhs.getType())) {
+                        String incrementedVar = null;
+                        int incrementValue = 0;
+                        boolean canOptimize = false;
                         
-                        // Check if the right side is a literal
-                        if (binaryOp.getRightOperand() instanceof LiteralElement) {
+                        // Check if left operand is a variable and right is a literal
+                        if (binaryOp.getLeftOperand() instanceof Operand && 
+                            binaryOp.getRightOperand() instanceof LiteralElement) {
+                            
+                            incrementedVar = ((Operand) binaryOp.getLeftOperand()).getName();
                             LiteralElement rightLiteral = (LiteralElement) binaryOp.getRightOperand();
                             try {
-                                int increment = Integer.parseInt(rightLiteral.getLiteral());
-                                // Use iinc if increment is small enough
-                                if (increment >= -128 && increment <= 127) {
-                                    var reg = currentMethod.getVarTable().get(lhs.getName());
-                                    return "iinc " + reg.getVirtualReg() + " " + increment + NL;
+                                String literalStr = rightLiteral.getLiteral();
+                                // Handle typed literals like "1.i32"
+                                if (literalStr.contains(".")) {
+                                    literalStr = literalStr.substring(0, literalStr.indexOf('.'));
                                 }
+                                incrementValue = Integer.parseInt(literalStr);
+                                canOptimize = (incrementValue >= -128 && incrementValue <= 127);
                             } catch (NumberFormatException e) {
-                                // Not a simple integer, continue with normal approach
+                                // Not a simple integer
                             }
                         }
-                    }
-                    // Check if the right side of the addition is the same as the destination
-                    else if (binaryOp.getRightOperand() instanceof Operand && 
-                             ((Operand) binaryOp.getRightOperand()).getName().equals(lhs.getName())) {
-                        
-                        // Check if the left side is a literal
-                        if (binaryOp.getLeftOperand() instanceof LiteralElement) {
+                        // Check if right operand is a variable and left is a literal
+                        else if (binaryOp.getRightOperand() instanceof Operand && 
+                                 binaryOp.getLeftOperand() instanceof LiteralElement) {
+                            
+                            incrementedVar = ((Operand) binaryOp.getRightOperand()).getName();
                             LiteralElement leftLiteral = (LiteralElement) binaryOp.getLeftOperand();
                             try {
-                                int increment = Integer.parseInt(leftLiteral.getLiteral());
-                                // Use iinc if increment is small enough
-                                if (increment >= -128 && increment <= 127) {
-                                    var reg = currentMethod.getVarTable().get(lhs.getName());
-                                    return "iinc " + reg.getVirtualReg() + " " + increment + NL;
+                                String literalStr = leftLiteral.getLiteral();
+                                // Handle typed literals like "1.i32"
+                                if (literalStr.contains(".")) {
+                                    literalStr = literalStr.substring(0, literalStr.indexOf('.'));
                                 }
+                                incrementValue = Integer.parseInt(literalStr);
+                                canOptimize = (incrementValue >= -128 && incrementValue <= 127);
                             } catch (NumberFormatException e) {
-                                // Not a simple integer, continue with normal approach
+                                // Not a simple integer
+                            }
+                        }
+                        
+                        if (canOptimize && incrementedVar != null) {
+                            var incrementedVarReg = currentMethod.getVarTable().get(incrementedVar);
+                            var destReg = currentMethod.getVarTable().get(lhs.getName());
+                            
+                            if (incrementedVarReg != null && destReg != null) {
+                                // Case 1: x = x + 1 (direct increment)
+                                if (incrementedVar.equals(lhs.getName())) {
+                                    return "iinc " + incrementedVarReg.getVirtualReg() + " " + incrementValue + NL;
+                                }
+                                // Case 2: temp = x + 1 (increment x, then store to temp)
+                                else {
+                                    var resultCode = new StringBuilder();
+                                    resultCode.append("iinc ").append(incrementedVarReg.getVirtualReg()).append(" ").append(incrementValue).append(NL);
+                                    
+                                    // Load the incremented value to store in destination
+                                    int incrementedRegNum = incrementedVarReg.getVirtualReg();
+                                    if (incrementedRegNum >= 0 && incrementedRegNum <= 3) {
+                                        resultCode.append("iload_").append(incrementedRegNum).append(NL);
+                                    } else {
+                                        resultCode.append("iload ").append(incrementedRegNum).append(NL);
+                                    }
+                                    
+                                    // Store to destination
+                                    int destRegNum = destReg.getVirtualReg();
+                                    if (destRegNum >= 0 && destRegNum <= 3) {
+                                        resultCode.append("istore_").append(destRegNum).append(NL);
+                                    } else {
+                                        resultCode.append("istore ").append(destRegNum).append(NL);
+                                    }
+                                    
+                                    return resultCode.toString();
+                                }
                             }
                         }
                     }
