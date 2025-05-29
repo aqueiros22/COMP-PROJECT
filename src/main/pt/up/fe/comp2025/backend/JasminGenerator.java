@@ -425,6 +425,12 @@ public class JasminGenerator {
 
         // get register
         var reg = currentMethod.getVarTable().get(operand.getName());
+        
+        // Handle case where operand is not in variable table (should not happen)
+        if (reg == null) {
+            throw new NotImplementedException("Variable '" + operand.getName() + "' not found in variable table");
+        }
+        
         int regNum = reg.getVirtualReg();
 
         // Determine store instruction based on type
@@ -478,6 +484,12 @@ public class JasminGenerator {
     private String generateOperand(Operand operand) {
         // get register
         var reg = currentMethod.getVarTable().get(operand.getName());
+        
+        // Handle case where operand is not in variable table (should not happen)
+        if (reg == null) {
+            throw new NotImplementedException("Variable '" + operand.getName() + "' not found in variable table");
+        }
+        
         int regNum = reg.getVirtualReg();
 
         // Determine load instruction based on type
@@ -798,34 +810,55 @@ public class JasminGenerator {
     private String generateNew(NewInstruction newInst) {
         var code = new StringBuilder();
 
-        // Check if this is an array creation
+        // Debug: print the instruction to understand its structure
         String instStr = newInst.toString();
-        if (instStr.contains("new(array,")) {
+        
+        // Check if this is an array creation by examining the return type
+        String returnTypeStr = types.getJasminType(newInst.getReturnType());
+        
+        // Array types start with [
+        if (returnTypeStr.startsWith("[") || instStr.contains("new(array") || instStr.contains("array")) {
             // This is array creation: new(array, size)
+            // The operands should contain the size parameter
+            // Skip the first operand if it's the "array" type specifier
+            
+            Element sizeOperand = null;
+            for (Element operand : newInst.getOperands()) {
+                // Skip if this operand is the "array" type specifier
+                String operandStr = operand.toString();
+                if (!operandStr.equals("array") && !operandStr.contains("array")) {
+                    sizeOperand = operand;
+                    break;
+                }
+            }
+            
             // Load the size onto the stack
-            if (!newInst.getOperands().isEmpty()) {
-                code.append(apply(newInst.getOperands().get(0)));
+            if (sizeOperand != null) {
+                code.append(apply(sizeOperand));
+            } else if (!newInst.getOperands().isEmpty()) {
+                // Fallback: use the last operand as size
+                Element lastOperand = newInst.getOperands().get(newInst.getOperands().size() - 1);
+                code.append(apply(lastOperand));
             }
             
             // Determine array type from the instruction's return type
-            String arrayType = types.getJasminType(newInst.getReturnType());
-            if (arrayType.startsWith("[")) {
+            if (returnTypeStr.startsWith("[")) {
                 // This is an array type, determine the element type
-                if (arrayType.equals("[I")) {
+                if (returnTypeStr.equals("[I")) {
                     code.append("newarray int").append(NL);
-                } else if (arrayType.equals("[Z")) {
+                } else if (returnTypeStr.equals("[Z")) {
                     code.append("newarray boolean").append(NL);
-                } else if (arrayType.equals("[F")) {
+                } else if (returnTypeStr.equals("[F")) {
                     code.append("newarray float").append(NL);
-                } else if (arrayType.equals("[D")) {
+                } else if (returnTypeStr.equals("[D")) {
                     code.append("newarray double").append(NL);
                 } else {
                     // Reference array (e.g., [Ljava/lang/String;)
-                    String elementType = arrayType.substring(2, arrayType.length() - 1); // Remove [L and ;
+                    String elementType = returnTypeStr.substring(2, returnTypeStr.length() - 1); // Remove [L and ;
                     code.append("anewarray ").append(elementType).append(NL);
                 }
             } else {
-                // Default to int array
+                // Default to int array if we detect array creation but can't determine type
                 code.append("newarray int").append(NL);
             }
             
@@ -1049,37 +1082,7 @@ public class JasminGenerator {
         return code.toString();
     }
 
-    // Simplified array access methods
-    private String generateArrayAccess(Element arrayExpr, Element indexExpr) {
-        var code = new StringBuilder();
-        
-        // Load the array reference
-        code.append(apply(arrayExpr));
-        
-        // Load the index
-        code.append(apply(indexExpr));
-        
-        // Default to int array access for simplicity
-        code.append("iaload").append(NL);
-        return code.toString();
-    }
 
-    private String generateArrayStore(Element arrayExpr, Element indexExpr, Element valueExpr) {
-        var code = new StringBuilder();
-        
-        // Load the array reference
-        code.append(apply(arrayExpr));
-        
-        // Load the index
-        code.append(apply(indexExpr));
-        
-        // Load the value to store
-        code.append(apply(valueExpr));
-        
-        // Default to int array store for simplicity
-        code.append("iastore").append(NL);
-        return code.toString();
-    }
 
     private String generateSingleOp(SingleOpInstruction singleOp) {
         return apply(singleOp.getSingleOperand());
